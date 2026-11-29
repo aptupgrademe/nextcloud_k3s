@@ -15,9 +15,9 @@
 # container_t, which may write files labelled container_file_t.
 # CAUTION (found 2026-10-19): K3s starts containerd with enable_selinux =
 # false unless config.yaml sets "selinux: true" (with the k3s-selinux
-# policy). That is the case on all hosts today, so the pods do NOT run as
-# container_t but as spc_t (blog) or unconfined_service_t (Nextcloud) - not
-# confined by SELinux at all. The labels below are prepared for the switch.
+# policy). Back then the pods ran as unconfined_service_t - not confined at
+# all. Since common_k3s sets "selinux: true" (install_k3s.yml) they run as
+# container_t, and common_verify checks every pod process for it.
 # The HostPath
 # directories (host folders mounted into pods) are created by this role
 # and labelled that way:

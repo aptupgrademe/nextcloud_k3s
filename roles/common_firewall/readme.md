@@ -76,6 +76,8 @@ The systemd unit reads from `/etc/sysconfig/nftables.conf` via the
 
 ## Interaction with K3s / iptables
 
-K3s manages its own `KUBE-*` chains in the legacy iptables subsystem.
-nftables and iptables are independent kernel subsystems on AlmaLinux 9 –
-there are no lock conflicts or rule interference between them.
+K3s writes its own rules next to ours (kube-proxy, Flannel and the network
+policy controller; through iptables-nft, or native nftables with
+`k3s_kube_proxy_nftables`). The role only ever replaces its own
+`table inet filter` – never `flush ruleset`, which would delete the K3s
+tables too (see CLAUDE.md).
