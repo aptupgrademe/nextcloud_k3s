@@ -103,6 +103,7 @@
   ansible.builtin.file:
     path: /var/lib/aide/aide.db.new.gz
     state: absent
+  changed_when: false   # a temp file of this very run (same as the blog repo)
   when:
     - aide_db.stat.exists
     - aide_update.rc is defined
