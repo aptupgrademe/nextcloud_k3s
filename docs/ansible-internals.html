@@ -244,7 +244,7 @@
 </style>
 </head>
 <body>
-<p style="background:#fff3cd;color:#333;padding:10px;border:1px solid #d6b656"><strong>Note:</strong> This repository was split from <code>www_k3s</code> (tag <code>final-before-split</code>). References to the blog, WordPress or the <code>stack</code> variable describe that former setup and will be removed in a later revision.</p>
+<p style="background:#fff3cd;color:#333;padding:10px;border:1px solid #d6b656"><strong>Note:</strong> This repository was split from <code>www_k3s</code> (tag <code>final-before-split</code>). It manages the Nextcloud servers only; the blog moved to its own repository, <code>www_hugo</code>, and no longer runs on K3s. Remaining mentions of the blog or WordPress are history: they name where a finding was first made.</p>
 <nav>
   <div class="logo">
     <strong>Ansible code</strong>
@@ -281,8 +281,8 @@
 <main>
 <h1>Ansible code: how it works</h1>
 <p class="subtitle">How the playbooks and roles in this repository fit together – for anyone who wants to understand,
-change or extend the code. Day-to-day operation is covered in the operations guides
-(<a href="wordpress-operations.html">WordPress</a>, <a href="nextcloud-operations.html">Nextcloud</a>).</p>
+change or extend the code. Day-to-day operation is covered in the
+<a href="nextcloud-operations.html">Nextcloud operations guide</a>.</p>
 
 <!-- ===================================================================== -->
 <h2 id="overview">Overview</h2>
@@ -294,27 +294,23 @@ present" – if it already is, nothing happens.</p>
 <div class="arch">
 <span class="c-host">Controller</span> (ansible-playbook, repo, vault password)
    │  SSH as root, port 10022 (host key is checked)
-   ├──► <span class="c-pod">Blog server</span>       blog.yml / blog-update.yml
-   └──► <span class="c-pod">Nextcloud server</span>  nextcloud-k3s.yml / nextcloud-update.yml
+   └──► <span class="c-pod">Nextcloud servers</span>  nextcloud-k3s.yml / nextcloud-update.yml
           │
-          └─ on every server: host services (nftables, SSH, fail2ban, monitoring …)
-             + <span class="c-ingress">K3s</span> running the applications as Kubernetes workloads
+          └─ on every server: host services (nftables, SSH, fail2ban, monitoring, MariaDB, Redis …)
+             + <span class="c-ingress">K3s</span> running Nextcloud, Collabora and notify_push as Kubernetes workloads
 </div>
 
-<p>The repository manages two kinds of servers, both AlmaLinux 9 with a single-node K3s cluster:</p>
-<ul>
-  <li><strong>Blog</strong> (group <code>blog</code>): WordPress, MariaDB and Redis run entirely in K3s.</li>
-  <li><strong>Nextcloud</strong> (group <code>nextcloud</code>): Nextcloud, Collabora and notify_push run in K3s,
-    MariaDB and Redis as services on the host.</li>
-</ul>
-<p>Everything shared – hardening, firewall, monitoring, K3s itself – lives in roles prefixed <code>common_</code> and is
-used by both playbooks.</p>
+<p>The repository manages the Nextcloud servers (group <code>nextcloud</code>), AlmaLinux 9 with a single-node K3s
+cluster (AlmaLinux 10 is tested, see <code>inventory/group_vars/all/os.yml</code>): Nextcloud, Collabora and notify_push
+run in K3s, MariaDB and Redis (Valkey on AlmaLinux 10) as services on the host.</p>
+<p>Roles prefixed <code>common_</code> hold what is not Nextcloud-specific – hardening, firewall, monitoring, K3s
+itself; the <code>next_</code> roles and <code>nextcloud_verify</code> hold the application. The <code>common_</code> roles
+come from the time when this repository also managed the blog; the blog's repository now has its own copies, so a
+security fix here is not carried over automatically.</p>
 
 <!-- ===================================================================== -->
 <h2 id="layout">Repository layout</h2>
-<pre><code>blog.yml                 set up + configure the blog server (all roles)
-nextcloud-k3s.yml        the same for Nextcloud servers
-blog-update.yml          update while running (plugins, themes, rebuilt images)
+<pre><code>nextcloud-k3s.yml        set up + configure a Nextcloud server (all roles)
 nextcloud-update.yml     update while running (images, occ upgrade, apps)
 ansible.cfg              connection and output settings
 requirements.yml         Ansible collections, exact versions
@@ -324,6 +320,7 @@ inventory/
   group_vars/all/
     main.yml             shared settings (CIDRs, paths, resources)
     versions.yml         ALL version pins
+    os.yml               AlmaLinux 9/10 differences, derived from the facts
   host_vars/&lt;host&gt;/
     vars.yml             this server's values (host names, IPs …, gitignored)
     vault.yml            passwords, encrypted (gitignored)
@@ -338,22 +335,22 @@ roles/&lt;role&gt;/
   meta/argument_specs.yml  expected inputs, checked by Ansible when the role starts
 
 tests/k8s/               test of the Kubernetes roles against a throwaway K3s in podman
-tests/update/            scenario test of the update playbooks
+tests/update/            scenario test of the update playbook
 scripts/check-drift.sh   dry run against a real server: what would change?
 .ansible-lint, .yamllint, .pre-commit-config.yaml, .github/workflows/lint.yml, renovate.json5</code></pre>
 
 <!-- ===================================================================== -->
 <h2 id="variables">Inventory &amp; variables</h2>
 <p>The <strong>inventory</strong> (<code>inventory/hosts.yml</code>) assigns each server to a group. The playbooks target
-a group (<code>hosts: blog</code>); <code>--limit &lt;host&gt;</code> picks one server from it.</p>
+a group (<code>hosts: nextcloud</code>); <code>--limit &lt;host&gt;</code> picks one server from it.</p>
 <p>Variables come from several places. If a variable is set in more than one, the higher precedence wins. These levels
 matter in this repo (low to high):</p>
 <table>
   <tr><th>Level</th><th>Location</th><th>Used here for</th></tr>
-  <tr><td>1</td><td><code>roles/&lt;role&gt;/defaults/main.yml</code></td><td>a role's defaults, e.g. <code>clamav_profiles</code></td></tr>
+  <tr><td>1</td><td><code>roles/&lt;role&gt;/defaults/main.yml</code></td><td>a role's defaults, e.g. <code>clamav_profile</code></td></tr>
   <tr><td>2</td><td><code>inventory/group_vars/all/*.yml</code></td><td>same for all servers: versions, paths, resource defaults</td></tr>
   <tr><td>3</td><td><code>inventory/host_vars/&lt;host&gt;/*.yml</code></td><td>per server: host names, IPs, passwords, own sizing</td></tr>
-  <tr><td>4</td><td>play variables (<code>vars:</code> in the playbook)</td><td><code>stack: wordpress</code> or <code>stack: nextcloud</code> – which stack is installed</td></tr>
+  <tr><td>4</td><td>play variables (<code>vars:</code> in the playbook)</td><td><code>nextcloud-update.yml</code>: <code>occ</code> (the occ call), <code>restart_order</code></td></tr>
   <tr><td>5</td><td><code>register</code> / <code>set_fact</code></td><td>task results during the run</td></tr>
   <tr><td>6</td><td><code>-e</code> on the command line</td><td>beats everything – for tests and one-offs</td></tr>
 </table>
@@ -373,8 +370,8 @@ password (<code>--ask-vault-pass</code> or a <code>.vault_pass</code> file, whic
 <p>Every role that needs values from host_vars describes them in <code>meta/argument_specs.yml</code> – type,
 description, required or not, and <code>no_log</code> for secrets. Ansible checks this when the role starts: if, say, a
 vault entry is missing, the run stops at once with the variable's name instead of halfway through the installation.
-"Required" is only what every server running the role actually has – shared roles such as <code>common_grafana</code>
-read <code>blog_hostname</code> on the blog and <code>nextcloud_hostname</code> on Nextcloud.</p>
+"Required" is only what every server running the role actually has (e.g. <code>nextcloud_hostname</code> for
+<code>common_grafana</code>).</p>
 <div class="callout callout-warn"><strong>Good to know</strong>
 These checks carry the tag <code>always</code>: they run for all roles even with <code>--tags …</code>. They are fast and
 read-only.</div>
@@ -382,7 +379,7 @@ read-only.</div>
 <!-- ===================================================================== -->
 <h2 id="versions">Versions in one place</h2>
 <p><code>inventory/group_vars/all/versions.yml</code> holds every version that gets installed or deployed: K3s, Helm,
-the Helm charts, all container images, WP-CLI (with checksum), the monitoring binaries and the MariaDB
+the Helm charts, all container images, the monitoring binaries, Trivy (with checksum) and the MariaDB
 repository series of the Nextcloud servers. The values are listed compactly at the top, the reasons and history per
 entry below.</p>
 <ul>
@@ -400,7 +397,7 @@ entry below.</p>
   <tr><td><code>remote_user = root</code>, <code>become = false</code></td><td>connect as root directly, no sudo</td></tr>
   <tr><td><code>host_key_checking = True</code> + <code>StrictHostKeyChecking=accept-new</code></td><td>new servers are remembered on first contact, a <em>changed</em> key aborts (protection against man-in-the-middle)</td></tr>
   <tr><td><code>pipelining = True</code>, <code>ControlPersist=600s</code></td><td>fewer SSH round trips, one connection for the whole run</td></tr>
-  <tr><td><code>forks = 5</code></td><td>several servers in parallel; the update playbooks set <code>serial: 1</code> themselves</td></tr>
+  <tr><td><code>forks = 5</code></td><td>several servers in parallel; <code>nextcloud-update.yml</code> sets <code>serial: 1</code> itself</td></tr>
   <tr><td><code>callbacks_enabled = profile_tasks</code></td><td>time per task at the end of the run</td></tr>
   <tr><td><code>callback_result_format = yaml</code></td><td>readable multi-line output instead of one JSON line</td></tr>
   <tr><td><code>deprecation_warnings = True</code></td><td>on purpose: the earliest signal that something will break with a future version</td></tr>
@@ -408,43 +405,44 @@ entry below.</p>
 
 <!-- ===================================================================== -->
 <h2 id="playbooks">The playbooks</h2>
-<h3>blog.yml and nextcloud-k3s.yml</h3>
-<p>Both consist of one play with a list of roles. The <strong>order is deliberate</strong>:</p>
+<h3>nextcloud-k3s.yml</h3>
+<p>One play with a list of roles. The <strong>order is deliberate</strong>:</p>
 <ol class="steps">
   <li><code>common_version_check</code> – shows installed and available versions first.</li>
   <li>Packages, SSH, firewall, sysctl, CIS hardening – the base, before anything listens.</li>
+  <li><code>next_mariadb</code>, <code>next_redis</code> – database and cache on the host, before the pods that
+    authenticate to them.</li>
   <li><code>common_selinux</code> <em>before</em> the deploy – the HostPath directories need their SELinux label before a
     container uses them.</li>
-  <li><code>common_k3s</code>, then the application deploy (<code>blog_k3s_deploy</code> or
-    <code>next_k3s_deploy</code>). The pods start in the background.</li>
-  <li>Monitoring, fail2ban, mail, automatic updates, rkhunter, ClamAV, auditd, Monit – run while the pods come up
-    (saves minutes).</li>
-  <li>Configuration <em>inside</em> the application (<code>blog_wordpress</code> or <code>next_config</code>, via
-    <code>kubectl exec</code>) – by now the pods are ready.</li>
-  <li><code>*_verify</code> – smoke tests with a coloured report and an e-mail.</li>
+  <li><code>common_k3s</code>, <code>common_kube_metrics</code>, then the application deploy (<code>next_k3s_deploy</code>).</li>
+  <li>Monitoring, Loki, fail2ban, mail, automatic updates, rkhunter, ClamAV, Trivy, auditd, Monit, the SELinux domains of
+    the monitoring services.</li>
+  <li>Configuration <em>inside</em> the application (<code>next_config</code>, via <code>kubectl exec</code>) – by now the
+    pods are ready.</li>
+  <li><code>nextcloud_verify</code> – smoke tests with a coloured report and an e-mail.</li>
   <li><code>common_version_active</code> – is every pin from <code>versions.yml</code> really running? Reports only what is not active yet.</li>
   <li><code>common_aide_refresh</code> <em>always last</em> – refreshes the AIDE baseline so the nightly check does not
     report the run's own, intended changes as an alarm.</li>
 </ol>
-<p>Every role has a tag with its name. <code>--tags common_k3s,blog_k3s_deploy</code> runs just those roles. The formerly
+<p>Every role has a tag with its name. <code>--tags common_k3s,next_k3s_deploy</code> runs just those roles. The formerly
 separate roles carry their own name as tag too: <code>common_clamav</code> and <code>common_selinux</code> (until October
-2026 <code>blog_clamav</code>, <code>next_selinux</code> …).</p>
+2026 <code>blog_clamav</code>, <code>next_selinux</code> …). After a <code>--tags</code> run, also run
+<code>--tags common_rkhunter,common_aide_refresh</code>, otherwise AIDE and rkhunter mail about the changed files at night.</p>
 
-<h3>The update playbooks</h3>
-<p><code>blog-update.yml</code> and <code>nextcloud-update.yml</code> are for updates while running and do not touch the
-host. Both require <code>--limit</code>; Nextcloud uses <code>serial: 1</code>, one server after the other, and stops at
-the first failure.</p>
+<h3>The update playbook</h3>
+<p><code>nextcloud-update.yml</code> is for updates while running and does not touch the host. It requires
+<code>--limit</code>, uses <code>serial: 1</code> (one server after the other) and stops at the first failure.</p>
 <div class="arch">
 <span class="c-host">Pre-flight</span> (outside the block)   healthy? otherwise stop, nothing is touched
 <span class="c-pod">block:</span>
    pull the Deployments' images again, compare digests with the running pods
    restart only Deployments with a rebuilt image             (role common_image_refresh)
-   Blog:      run the nightly update job now (DB dump first), evaluate it
-   Nextcloud: occ upgrade, occ app:update --all, second restart for OPcache
-   post-check (Nextcloud: no maintenance mode, no pending DB upgrade)
+   occ upgrade, occ app:update --all, second restart for OPcache
+   post-check (no maintenance mode, no pending DB upgrade)
+   remove images no container uses any more                 (common_image_refresh, tasks/prune.yml)
 <span class="c-storage">rescue:</span>
-   collect the state (occ status, pods, events, nextcloud.log / newest DB dump)
-   Nextcloud: switch maintenance mode off only if the upgrade itself has completed
+   collect the state (occ status, pods, events, nextcloud.log)
+   switch maintenance mode off only if the upgrade itself has completed
    stop clearly – no further server
 </div>
 
@@ -452,47 +450,47 @@ the first failure.</p>
 <h2 id="roles">Roles</h2>
 <p>A role is a self-contained task with a fixed directory layout (see <a href="#layout">layout</a>). Large roles are split
 into thematic files that <code>tasks/main.yml</code> pulls in with <code>import_tasks</code> in a fixed order (e.g.
-<code>blog_wordpress</code>: install, security_muplugin, plugins, appearance, ai_disclosure, media, settings, updates).</p>
+<code>next_k3s_deploy</code>: dirs, namespace_secrets, external_services, nextcloud, collabora, networkpolicy, image_policy,
+ingress, cronjob, exporters, apps, previews, notify_push).</p>
 
-<h3>Shared roles with a profile</h3>
-<p>Every full playbook sets a play variable <code>stack</code> (<code>blog.yml</code>: <code>wordpress</code>,
-<code>nextcloud-k3s.yml</code>: <code>nextcloud</code>). It is the <strong>one</strong> place that says which stack is being
-installed. Shared roles ask only this variable – not the inventory group, because the test host is in both groups.
-Templates decide with <code>{% if stack == 'nextcloud' %}</code> (firewall, Prometheus, Monit, version check); where blog
-and Nextcloud need the same thing with different values, <code>stack</code> selects a profile:</p>
+<h3>Settings instead of profiles</h3>
+<p>While the repository still managed the blog as well, a play variable <code>stack</code> chose a profile per role
+(<code>clamav_profiles[stack]</code>, <code>selinux_profiles[stack]</code>). Since the split there is only one stack: the
+roles take their values straight from their defaults or from <code>group_vars</code>/<code>host_vars</code>, and the
+templates no longer ask <code>stack</code>.</p>
 <table>
-  <tr><th>Role</th><th>Selector</th><th>What the profile defines</th></tr>
-  <tr><td><code>common_clamav</code></td><td><code>clamav_profiles[stack]</code></td><td>scan directory, excludes, skip media, time</td></tr>
-  <tr><td><code>common_selinux</code></td><td><code>selinux_profiles[stack]</code></td><td>HostPath directories with owner and mode</td></tr>
-  <tr><td><code>common_verify</code></td><td>imported via <code>import_role … tasks_from</code></td><td>17 shared checks; the application-specific ones stay in <code>blog_verify</code> / <code>nextcloud_verify</code></td></tr>
-  <tr><td><code>common_image_refresh</code></td><td><code>image_refresh_namespace</code></td><td>which Deployments have a rebuilt image (for the update playbooks); at the end <code>tasks/prune.yml</code> removes unused images</td></tr>
+  <tr><th>Role</th><th>Input</th><th>What it defines</th></tr>
+  <tr><td><code>common_clamav</code></td><td><code>clamav_profile</code> (defaults)</td><td>scan directory, excludes, skip media, time</td></tr>
+  <tr><td><code>common_selinux</code></td><td><code>selinux_dirs</code> (defaults)</td><td>HostPath directories with owner and mode</td></tr>
+  <tr><td><code>common_verify</code></td><td>imported via <code>import_role … tasks_from</code></td><td>the shared host, Kubernetes and HTTP checks; the Nextcloud-specific ones stay in <code>nextcloud_verify</code></td></tr>
+  <tr><td><code>common_image_refresh</code></td><td><code>image_refresh_namespace</code></td><td>which Deployments have a rebuilt image (for the update playbook); at the end <code>tasks/prune.yml</code> removes unused images</td></tr>
 </table>
 
 <h3>Role catalogue</h3>
 <table>
-  <tr><th>Role</th><th>Stack</th><th>Job</th></tr>
-  <tr><td><code>common_version_check</code></td><td>both</td><td>show installed vs. available versions</td></tr>
-  <tr><td><code>blog_packages</code> / <code>next_packages</code></td><td>each</td><td>host packages, repositories (EPEL, MariaDB), system update</td></tr>
-  <tr><td><code>common_ssh</code></td><td>both</td><td>SSH on port 10022, hardened sshd_config, SELinux port label</td></tr>
-  <tr><td><code>common_firewall</code></td><td>both</td><td>nftables for IPv4/IPv6, geo filter for SSH</td></tr>
-  <tr><td><code>common_sysctl</code></td><td>both</td><td>kernel tuning (TCP BBR, timeouts, backlog)</td></tr>
-  <tr><td><code>common_cis_hardening</code></td><td>both</td><td>CIS benchmark: AIDE, kernel modules, core dumps, mount options</td></tr>
-  <tr><td><code>common_selinux</code></td><td>both</td><td>SELinux enforcing, labels for HostPath directories</td></tr>
-  <tr><td><code>next_mariadb</code>, <code>next_redis</code></td><td>Nextcloud</td><td>database and cache on the host</td></tr>
-  <tr><td><code>common_k3s</code></td><td>both</td><td>K3s, Helm, cert-manager, F5 nginx-ingress, ServiceAccount hardening</td></tr>
-  <tr><td><code>common_kube_metrics</code></td><td>both</td><td>Container metrics: cAdvisor (in the kubelet) and kube-state-metrics for Prometheus</td></tr>
-  <tr><td><code>blog_k3s_deploy</code> / <code>next_k3s_deploy</code></td><td>each</td><td>the application's Kubernetes objects (Deployments, Secrets, Ingress, CronJobs, policies)</td></tr>
-  <tr><td><code>common_node_exporter</code>, <code>common_prometheus</code>, <code>common_grafana</code>, <code>common_mysqld_exporter</code>, <code>common_redis_exporter</code></td><td>both / Nextcloud</td><td>monitoring, local only, Grafana via Ingress</td></tr>
-  <tr><td><code>common_fail2ban</code>, <code>common_monit</code>, <code>common_auditd</code>, <code>common_rkhunter</code>, <code>common_clamav</code></td><td>both</td><td>protection, watchdog, audit, rootkit and virus scan</td></tr>
-  <tr><td><code>common_msmtp</code>, <code>common_dnf_automatic</code>, <code>common_logrotate</code></td><td>both</td><td>mail relay, security updates, log rotation</td></tr>
-  <tr><td><code>blog_visitor_stats</code></td><td>blog</td><td>anonymous visitor statistics, computed on the host</td></tr>
-  <tr><td><code>blog_wordpress</code> / <code>next_config</code></td><td>each</td><td>settings inside the application via wp-cli or occ</td></tr>
-  <tr><td><code>blog_verify</code> / <code>nextcloud_verify</code> (+ <code>common_verify</code>)</td><td>each</td><td>smoke tests, report, e-mail, hard check of critical items</td></tr>
-  <tr><td><code>common_version_active</code></td><td>both</td><td>are the pinned versions running (kubelet, charts, container images, reboot)?</td></tr>
-  <tr><td><code>common_loki</code></td><td>both</td><td>Loki + Grafana Alloy: journal, pod logs, audit/fail2ban log (14 days, local only), log alerts, dashboard "fail2ban – Bans"</td></tr>
-  <tr><td><code>common_trivy</code></td><td>both</td><td>nightly Trivy scan of all running images, Grafana metrics, mail on new fixable findings</td></tr>
-  <tr><td><code>common_selinux_monitoring</code></td><td>both</td><td>own SELinux domains for Prometheus, the exporters and Grafana (permissive learning phase first)</td></tr>
-  <tr><td><code>common_aide_refresh</code></td><td>both</td><td>refresh the AIDE baseline if anything changed</td></tr>
+  <tr><th>Role</th><th>Job</th></tr>
+  <tr><td><code>common_version_check</code></td><td>show installed vs. available versions</td></tr>
+  <tr><td><code>next_packages</code></td><td>host packages, repositories (EPEL, CRB, MariaDB), system update</td></tr>
+  <tr><td><code>common_ssh</code></td><td>SSH on port 10022, hardened sshd_config, SELinux port label</td></tr>
+  <tr><td><code>common_firewall</code></td><td>nftables for IPv4/IPv6, geo filter for SSH</td></tr>
+  <tr><td><code>common_sysctl</code></td><td>kernel tuning (TCP BBR, timeouts, backlog)</td></tr>
+  <tr><td><code>common_cis_hardening</code></td><td>CIS benchmark: AIDE, kernel modules, core dumps, mount options</td></tr>
+  <tr><td><code>next_mariadb</code>, <code>next_redis</code></td><td>database and cache on the host</td></tr>
+  <tr><td><code>common_selinux</code></td><td>SELinux enforcing, labels for HostPath directories</td></tr>
+  <tr><td><code>common_k3s</code></td><td>K3s, Helm, cert-manager, F5 nginx-ingress, ServiceAccount hardening</td></tr>
+  <tr><td><code>common_kube_metrics</code></td><td>Container metrics: cAdvisor (in the kubelet) and kube-state-metrics for Prometheus</td></tr>
+  <tr><td><code>next_k3s_deploy</code></td><td>the application's Kubernetes objects (Deployments, Secrets, Ingress, CronJob, policies)</td></tr>
+  <tr><td><code>common_node_exporter</code>, <code>common_mysqld_exporter</code>, <code>common_redis_exporter</code>, <code>common_prometheus</code>, <code>common_grafana</code></td><td>monitoring, local only, Grafana via Ingress</td></tr>
+  <tr><td><code>common_loki</code></td><td>Loki + Grafana Alloy: journal, pod logs, audit/fail2ban/Nextcloud log (14 days, local only), log alerts, dashboard "fail2ban – Bans"</td></tr>
+  <tr><td><code>common_fail2ban</code>, <code>common_monit</code>, <code>common_auditd</code>, <code>common_rkhunter</code>, <code>common_clamav</code></td><td>protection, watchdog, audit, rootkit and virus scan</td></tr>
+  <tr><td><code>common_msmtp</code>, <code>common_dnf_automatic</code>, <code>common_logrotate</code></td><td>mail relay, security updates, log rotation</td></tr>
+  <tr><td><code>common_trivy</code></td><td>nightly Trivy scan of all running images, Grafana metrics, mail on new fixable findings</td></tr>
+  <tr><td><code>common_selinux_monitoring</code></td><td>own SELinux domains for Prometheus, the exporters and Grafana (permissive learning phase first)</td></tr>
+  <tr><td><code>next_config</code></td><td>settings inside the application via occ</td></tr>
+  <tr><td><code>nextcloud_verify</code> (+ <code>common_verify</code>)</td><td>smoke tests, report, e-mail, hard check of critical items</td></tr>
+  <tr><td><code>common_version_active</code></td><td>are the pinned versions running (kubelet, charts, container images, reboot)?</td></tr>
+  <tr><td><code>common_aide_refresh</code></td><td>refresh the AIDE baseline if anything changed</td></tr>
+  <tr><td><code>common_image_refresh</code></td><td>only in <code>nextcloud-update.yml</code>: rebuilt images, removal of unused ones</td></tr>
 </table>
 
 <!-- ===================================================================== -->
@@ -509,119 +507,119 @@ The task-by-task version is the comment at the top of each file under <code>role
 <h3>Preparation and base system</h3>
 
 <div class="rolle">
-<p><strong><code>common_version_check</code></strong> (both)</p>
+<p><strong><code>common_version_check</code></strong></p>
 <p><strong>What:</strong> At the start of every run, shows which versions of K3s, Helm, nginx-ingress and cert-manager are installed, pinned and newly available.
 <strong>Why:</strong> Before each run you see whether a pin in <code>versions.yml</code> is outdated or not rolled out yet.</p>
 <p class="wie"><strong>How:</strong> collect the versions (<code>command</code> on the server, <code>uri</code> against the GitHub API) → bring them into one notation with a first <code>set_fact</code> (<code>regex_search</code>, <code>from_json</code>) → compare them with a second <code>set_fact</code> (<code>==</code> yields true/false) → print a coloured report with <code>debug</code>. Read-only, never aborts.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>blog_packages</code> / <code>next_packages</code></strong> (per stack)</p>
-<p><strong>What:</strong> Hostname, package repositories (EPEL; for Nextcloud also CRB and MariaDB), system update, base packages.
+<p><strong><code>next_packages</code></strong></p>
+<p><strong>What:</strong> Hostname, package repositories (EPEL, CRB, MariaDB), system update, base packages.
 <strong>Why:</strong> Without them, every later role lacks tools and dependencies.</p>
-<p class="wie"><strong>How:</strong> set the hostname (<code>hostname</code>) → set up repositories (read <code>dnf repolist</code> first, enable only what is missing) → update everything except the kernel (<code>dnf name: "*" state: latest</code>; the kernel cannot be installed from the sandboxed SSH session – <code>ProtectKernelModules</code> from <code>common_ssh</code> – it comes at night via <code>dnf-automatic</code>) → reboot if the running kernel’s module directory is gone (checked via <code>systemd-run</code>, the session itself sees it empty); only the blog also checks <code>needs-restarting -r</code> – on Nextcloud such reboots come at night via <code>dnf-automatic</code> → install packages → stop and mask unused services.</p>
+<p class="wie"><strong>How:</strong> set the hostname (<code>hostname</code>) → set up repositories (read <code>dnf repolist</code> first, enable only what is missing) → update everything except the kernel (<code>dnf name: "*" state: latest</code>; the kernel cannot be installed from the sandboxed SSH session – <code>ProtectKernelModules</code> from <code>common_ssh</code> – it comes at night via <code>dnf-automatic</code>) → reboot if the running kernel’s module directory is gone (checked via <code>systemd-run</code>, the session itself sees it empty); other reboots come at night via <code>dnf-automatic</code> → install packages → stop and mask unused services.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_ssh</code></strong> (both)</p>
+<p><strong><code>common_ssh</code></strong></p>
 <p><strong>What:</strong> SSH on port 10022, hardened <code>sshd_config</code> (keys only), SELinux label for the port, mail alarm on every interactive login.
 <strong>Why:</strong> Takes away the basis for automated attacks on port 22 and rules out password logins. A systemd drop-in also puts a sandbox around sshd that every SSH session inherits: no kernel modules, no kernel tunables – that only works deliberately via <code>systemd-run</code> (details in the operations docs, "Important security notes").</p>
 <p class="wie"><strong>How:</strong> remember whether this is the first run (<code>set_fact ssh_first_run</code>) → read the SELinux port list, set the label only if needed → copy configuration and drop-ins (<code>copy</code>, <code>notify</code>) → handler chain at the end: check with <code>sshd -t</code> → restart sshd (<code>async</code>, because the own connection drops) → <code>reset_connection</code> → <code>wait_for_connection</code> → finally set up the login alarm: script from a template, a systemd timer every 2 minutes that mails new interactive logins from <code>wtmp</code>.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_firewall</code></strong> (both)</p>
+<p><strong><code>common_firewall</code></strong></p>
 <p><strong>What:</strong> nftables rules for IPv4/IPv6, optionally a country filter for SSH.
 <strong>Why:</strong> Only what is explicitly allowed gets through; fail2ban gets its ban sets. Since 2026-10-19 it also removes the legacy iptables packages – nftables only.</p>
 <p class="wie"><strong>How:</strong> detect DHCP or static (read <code>nmcli</code> → <code>set_fact</code>) → optionally build the country list → write the ruleset from the template, checked first (<code>template validate: nft -c</code>) → limit reloads to the own table (systemd drop-in) → the handler reloads nftables and lets fail2ban re-add its bans (<code>listen</code>). First run: reboot instead of live activation (<code>include_tasks … when</code>).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_sysctl</code></strong> (both)</p>
+<p><strong><code>common_sysctl</code></strong></p>
 <p><strong>What:</strong> Kernel parameters (TCP BBR, timeouts, queues, CIS network hardening) and Transparent Huge Pages set to <code>madvise</code>.
 <strong>Why:</strong> Faster web server, known network weaknesses closed.</p>
 <p class="wie"><strong>How:</strong> load the <code>tcp_bbr</code> module and register it for boot → values as files in <code>/etc/sysctl.d/</code> (<code>template</code>, persistent) → apply immediately (<code>sysctl --system</code> via <code>systemd-run</code>, because the sandboxed SSH session may not write kernel values) → a small systemd unit sets THP on every boot.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_cis_hardening</code></strong> (both)</p>
+<p><strong><code>common_cis_hardening</code></strong></p>
 <p><strong>What:</strong> The CIS benchmark items that are safe to apply: AIDE (with the local SELinux module <code>aide_dosfs</code> for <code>/boot/efi</code>), blocked kernel modules (since 2026-10-19 also the legacy iptables table modules), journal, no core dumps, cron/sudo permissions, mount options.
 <strong>Why:</strong> Less attack surface; risky items (PAM, GRUB, crypto policy) are deliberately left out.</p>
-<p class="wie"><strong>How:</strong> a series of small, independent groups, each following "check the state → change only if needed": e.g. create the AIDE database only if it is missing (<code>stat</code> → <code>when</code>) → write sudoers only after checking it (<code>validate: visudo -cf</code>) → write mount options to fstab and activate them right away (<code>mount state: mounted</code>).</p>
+<p class="wie"><strong>How:</strong> a series of small, independent groups, each following "check the state → change only if needed": e.g. create the AIDE database only if it is missing (<code>stat</code> → <code>when</code>) → write sudoers only after checking it (<code>validate: visudo -cf</code>) → write mount options to fstab only (<code>mount state: present</code>) and mount them in the host namespace via <code>systemd-run</code>, only where the options are missing there (<code>state: mounted</code> mounted inside sshd's own namespace and stacked a new layer on every run, found 2026-11-21).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_selinux</code></strong> (both, profile via <code>stack</code>)</p>
+<p><strong><code>common_selinux</code></strong></p>
 <p><strong>What:</strong> SELinux in enforcing mode and the host directories that are mounted into the pods as storage.
 <strong>Why:</strong> Containers may only write to files of type <code>container_file_t</code> – which only holds when the pods really run as <code>container_t</code>: K3s needs the <code>k3s-selinux</code> policy and <code>selinux: true</code> for that (both set by <code>common_k3s</code> since 2026-10-19; before, the pods ran unconfined).</p>
-<p class="wie"><strong>How:</strong> pick the profile (<code>selinux_profiles[stack]</code>) → create directories with owner and mode (<code>file</code>, <code>loop</code>) → register the rule persistently (<code>semanage fcontext</code>; "already defined" counts neither as an error nor as a change) → apply it to existing files (<code>restorecon</code>).</p>
+<p class="wie"><strong>How:</strong> take the directory list (<code>selinux_dirs</code>) → create directories with owner and mode (<code>file</code>, <code>loop</code>) → register the rule persistently (<code>semanage fcontext</code>; "already defined" counts neither as an error nor as a change) → apply it to existing files (<code>restorecon</code>).</p>
 </div>
 
 <h3>Nextcloud only: database and cache on the host</h3>
 
 <div class="rolle">
-<p><strong><code>next_mariadb</code></strong> (Nextcloud)</p>
+<p><strong><code>next_mariadb</code></strong></p>
 <p><strong>What:</strong> MariaDB on the host: systemd hardening, slow query log, rotation, database, user.
 <strong>Why:</strong> Nextcloud needs a database that only the pods can reach.</p>
 <p class="wie"><strong>How:</strong> check whether the Nextcloud database already exists (<code>register db_check</code>) → first run only: create root password, database and user (<code>when: db_check.rc != 0</code>) → every run: remove anonymous accounts and the test database, create or correct the exporter user (<code>community.mysql</code>, idempotent, <code>no_log</code>).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>next_redis</code></strong> (Nextcloud)</p>
-<p><strong>What:</strong> Make Redis reachable for the pods and protect it with a password.
+<p><strong><code>next_redis</code></strong></p>
+<p><strong>What:</strong> Make Redis (Valkey on AlmaLinux 10) reachable for the pods and protect it with a password and an ACL.
 <strong>Why:</strong> Redis holds Nextcloud's file locks and sessions.</p>
-<p class="wie"><strong>How:</strong> check that the password is in the vault (<code>assert</code>) → set three lines in <code>redis.conf</code> (<code>lineinfile</code>, <code>notify</code>) → restart right away instead of at the end (<code>meta: flush_handlers</code>) → wait until the port answers (<code>wait_for</code>).</p>
+<p class="wie"><strong>How:</strong> check that the password is in the vault (<code>assert</code>) → systemd sandbox and IP list as drop-ins, SELinux module <code>homelab_redis_nnp</code> → set four lines in the Redis/Valkey configuration (bind, protected-mode, the ACL user with its password – or <code>requirepass</code> without <code>redis_acl_restrict</code> –, <code>save ""</code>; <code>lineinfile</code>, <code>notify</code>) → restart right away instead of at the end (<code>meta: flush_handlers</code>) → wait until the port answers (<code>wait_for</code>).</p>
 </div>
 
 <h3>Kubernetes and the application</h3>
 
 <div class="rolle">
-<p><strong><code>common_k3s</code></strong> (both)</p>
+<p><strong><code>common_k3s</code></strong></p>
 <p><strong>What:</strong> K3s, Helm with the helm-diff plugin, cert-manager (Let's Encrypt) and the F5 nginx ingress.
 The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage) are switched off.
-<strong>Why:</strong> This is the platform the blog and Nextcloud run on. What does not run cannot be attacked.</p>
+<strong>Why:</strong> This is the platform Nextcloud runs on. What does not run cannot be attacked.</p>
 <p class="wie"><strong>How:</strong> read the installed version (<code>register</code>) → download the binary only if it differs from <code>k3s_version</code> (<code>get_url force: true … when</code>, <code>notify</code>) → restart right away (<code>flush_handlers</code>) → wait until the API answers (<code>until</code>) → Helm the same way → download helm-diff only if the version differs from <code>helm_diff_version</code> (checksum in <code>get_url</code>) → install the charts (<code>kubernetes.core.helm</code> only changes something on a different chart version or different values).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_kube_metrics</code></strong> (both)</p>
+<p><strong><code>common_kube_metrics</code></strong></p>
 <p><strong>What:</strong> A ServiceAccount that may only read the kubelet's metrics, plus kube-state-metrics in <code>kube-system</code> (NodePort 30808, local only).
 <strong>Why:</strong> Node Exporter sees the host as a whole; this shows CPU, memory, throttling, restarts and OOM kills per container against its limits (Grafana dashboard "Container-Ressourcen", four alerts).</p>
 <p class="wie"><strong>How:</strong> K8s apply pattern → <code>common_prometheus</code> reads the account's token Secret (<code>k8s_info</code>, retried until the token controller has filled it) and writes it to <code>/etc/prometheus/kubelet-token</code> for the <code>kubelet_cadvisor</code> job.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>blog_k3s_deploy</code> / <code>next_k3s_deploy</code></strong> (per stack)</p>
-<p><strong>What:</strong> All Kubernetes objects of the application: namespace, secrets, ConfigMaps, deployments, services, ingress, CronJobs, NetworkPolicies, image policy (for Nextcloud also Collabora, notify_push, app reconciliation).
+<p><strong><code>next_k3s_deploy</code></strong></p>
+<p><strong>What:</strong> All Kubernetes objects of the application: namespace, secrets, ConfigMaps, deployments, services, ingress, CronJob, NetworkPolicies, image policy, Collabora, notify_push, app reconciliation.
 <strong>Why:</strong> So the application can be rebuilt from the repo at any time.</p>
-<p class="wie"><strong>How:</strong> one template and one task file per component, in dependency order (<code>import_tasks</code>) → apply each with the K8s apply pattern → wait for the new pods only if something changed → Nextcloud: MariaDB/Redis on the host as "external services" (service without selector + endpoints pointing at the host IP). Blog since 2026-10-19: <code>/wp-login.php</code> and <code>/wp-admin/</code> only from the SSH country list – nginx <code>geo</code> on a file that <code>ssh-geo-update</code> (<code>common_firewall</code>) writes into a HostPath directory and reloads weekly; the role stops if the file is missing, because nginx would not start without it.</p>
+<p class="wie"><strong>How:</strong> one template and one task file per component, in dependency order (<code>import_tasks</code>) → apply each with the K8s apply pattern → wait for the new pods only if something changed → MariaDB/Redis on the host as "external services" (service without selector + endpoints pointing at the host IP).</p>
 </div>
 
 <h3>Monitoring</h3>
 
 <div class="rolle">
-<p><strong><code>common_node_exporter</code></strong> / <strong><code>common_mysqld_exporter</code></strong> / <strong><code>common_redis_exporter</code></strong> (both / Nextcloud only)</p>
+<p><strong><code>common_node_exporter</code></strong> / <strong><code>common_mysqld_exporter</code></strong> / <strong><code>common_redis_exporter</code></strong></p>
 <p><strong>What:</strong> Expose metrics of the host, of the host MariaDB and (since 2026-11-24, <code>common_redis_exporter</code>) of Valkey/Redis locally (<code>127.0.0.1:9100</code> / <code>:9104</code> / <code>:9121</code>).
 <strong>Why:</strong> Prometheus scrapes them there; nothing is reachable from outside.</p>
 <p class="wie"><strong>How:</strong> read the installed version → download, unpack and install the archive only on a different version (<code>get_url</code> → <code>unarchive</code> → <code>copy</code>, skipped in check mode) → write the systemd unit + sandbox drop-in (<code>notify</code>) → handlers reload systemd and restart the service once. The MariaDB and the Redis exporter read their passwords from files only they (or systemd) can read (<code>no_log</code>); since 2026-11-24 the MariaDB exporter only has the <code>PROCESS</code> privilege, the Redis exporter runs in its own SELinux domain <code>homelab_redis_exporter_t</code>. Downloads are checked against the release's sha256 list. Since 2026-10-19 node_exporter also serves the <code>*.prom</code> files in <code>/var/lib/node_exporter/textfile</code> (textfile collector, written by <code>common_trivy</code>; own SELinux type <code>homelab_node_exporter_textfile_t</code>, read-only for the exporter).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_prometheus</code></strong> (both)</p>
+<p><strong><code>common_prometheus</code></strong></p>
 <p><strong>What:</strong> Collects the metrics of all exporters and keeps them for 30 days, reachable only locally.
 <strong>Why:</strong> Basis for Grafana graphs and alerts.</p>
-<p class="wie"><strong>How:</strong> as with the exporters (check the version → download only on a difference) → configuration from the template, which adds the right exporters per stack (<code>template</code>) → unit and sandbox → exactly one restart at the end, no matter how many files changed (handler).</p>
+<p class="wie"><strong>How:</strong> as with the exporters (check the version → download only on a difference) → configuration from the template with the exporters of this host (<code>template</code>) → unit and sandbox → exactly one restart at the end, no matter how many files changed (handler).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_grafana</code></strong> (both)</p>
+<p><strong><code>common_grafana</code></strong></p>
 <p><strong>What:</strong> Grafana with a Prometheus data source, four dashboards and alert mails, reachable at <code>/grafana/</code>.
 <strong>Why:</strong> Graphs and warnings without Prometheus itself having to face the outside.</p>
 <p class="wie"><strong>How:</strong> install the package, set single lines in <code>grafana.ini</code> (<code>lineinfile</code>) → start and wait until the API answers (<code>uri … until</code>) → via the HTTP API "look first, then create" (register the GET → POST only <code>when</code> it is missing) → download and import dashboards → alert rules via a small Python script.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_loki</code></strong> (both)</p>
+<p><strong><code>common_loki</code></strong></p>
 <p><strong>What:</strong> Loki stores logs (single binary, filesystem, 14 days), Grafana Alloy collects them: the systemd journal, every pod log under <code>/var/log/pods</code>, <code>audit.log</code> and <code>fail2ban.log</code>. Grafana gets a Loki datasource and five log alerts (blocked AVC, fail2ban error, kernel OOM, no logs arriving, error budget: more than 100 error/warning lines per service and hour).
 <strong>Why:</strong> Metrics say <em>that</em> something happened, logs say <em>what</em> – and an AVC denial or a failed ban is only visible in a log.</p>
 <p class="wie"><strong>How:</strong> pinned packages from the Grafana repo (<code>loki_version</code>, <code>alloy_version</code>) → Loki config validated with <code>-verify-config</code>, Alloy config with <code>alloy fmt</code> → systemd drop-ins (read-only system; Alloy gets only <code>CAP_DAC_READ_SEARCH</code> to read root-owned logs, no root) → wait for <code>/ready</code> → datasource and rules via the Grafana API → self-test: a <code>logger</code> marker must show up in Loki. Alloy parses the timestamps of <code>audit.log</code> and <code>fail2ban.log</code>; without that the first start stamped the whole backlog "now" and the alerts fired on hours-old lines.</p>
@@ -630,70 +628,63 @@ The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage)
 <h3>Protection, mail and maintenance</h3>
 
 <div class="rolle">
-<p><strong><code>common_fail2ban</code></strong> (both)</p>
+<p><strong><code>common_fail2ban</code></strong></p>
 <p><strong>What:</strong> Bans IP addresses that attack SSH or the logins or probe the system.
 <strong>Why:</strong> Automated attacks end after a few attempts instead of never.</p>
 <p class="wie"><strong>How:</strong> own ban action (writes into the firewall's nftables sets), five filters and <code>jail.local</code> with seven jails from templates (<code>template</code>, <code>notify</code>) → start the service → a timer reloads the HTTP jails as soon as the ingress pod creates a new log file.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_msmtp</code></strong> (both)</p>
+<p><strong><code>common_msmtp</code></strong></p>
 <p><strong>What:</strong> msmtp as a lean replacement for <code>sendmail</code>.
 <strong>Why:</strong> cron, rkhunter, ClamAV, dnf-automatic and the check reports can send mail.</p>
 <p class="wie"><strong>How:</strong> install the package → <code>/etc/msmtprc</code> from the template (relay, port, credentials from the vault; mode 0600) → create the log file once (<code>file state: touch</code> with <code>preserve</code>, so it does not count as changed every time). No service: every program starts msmtp itself.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_dnf_automatic</code></strong> (both)</p>
+<p><strong><code>common_dnf_automatic</code></strong></p>
 <p><strong>What:</strong> Installs security updates at night and reboots at 03:30 if needed.
 <strong>Why:</strong> Vulnerabilities get closed without anyone having to remember.</p>
-<p class="wie"><strong>How:</strong> two lines in <code>automatic.conf</code> (security updates only, really install) → move the timer to 01:00 with a drop-in (restarted only if the drop-in changed: <code>register</code> → <code>is changed</code>) → two <code>cron</code> entries: reboot if needed and a check mail at 06:00.</p>
+<p class="wie"><strong>How:</strong> two lines in <code>automatic.conf</code> (security updates only, really install) → move the timer to 01:00 with a drop-in (restarted only if the drop-in changed: <code>register</code> → <code>is changed</code>) → four <code>cron</code> entries: vendor repositories without security markings at 02:15 (<code>update-vendor-repos</code>, list <code>dnf_automatic_vendor_repos</code>), reboot if needed at 03:30, restart services still running replaced code at 03:45, a check mail at 06:00.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_rkhunter</code></strong> (both)</p>
+<p><strong><code>common_rkhunter</code></strong></p>
 <p><strong>What:</strong> Looks for rootkits and changed system files at night, mails only on findings.
 <strong>Why:</strong> Early warning in case the server has been compromised.</p>
 <p class="wie"><strong>How:</strong> set options (<code>lineinfile</code> in a <code>loop</code> over key/value) → build the reference database (<code>--propupd</code>) → create the nightly <code>cron</code> entry, remove the package's duplicate scan → dnf plugin that renews the database after every update (otherwise false alarm).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_clamav</code></strong> (both, profile via <code>stack</code>)</p>
-<p><strong>What:</strong> Nightly virus scan of uploaded files (blog: uploads, Nextcloud: user data), mail only on findings.
+<p><strong><code>common_clamav</code></strong></p>
+<p><strong>What:</strong> Nightly virus scan of the Nextcloud user data (04:30), mail only on findings.
 <strong>Why:</strong> Malware in someone else's uploads is noticed by the next morning at the latest.</p>
-<p class="wie"><strong>How:</strong> pick the profile (<code>set_fact clamav: clamav_profiles[stack]</code>) → download signatures once (<code>creates:</code>), after that the freshclam service keeps them current → generate exclude patterns for media files with Jinja → write the scan script (<code>copy</code> with a Jinja <code>{% if %}</code>) → <code>cron</code> entry.</p>
+<p class="wie"><strong>How:</strong> take the scan settings (<code>set_fact clamav: clamav_profile</code>, defaults, overridable in host_vars) → download signatures once (<code>creates:</code>), after that the freshclam service keeps them current → generate exclude patterns for media files with Jinja → write the scan script (<code>copy</code> with a Jinja <code>{% if %}</code>) → <code>cron</code> entry.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_trivy</code></strong> (both)</p>
+<p><strong><code>common_trivy</code></strong></p>
 <p><strong>What:</strong> A systemd timer (05:15) runs a small Python script: update the Trivy DB once, scan every image the pods run straight from K3s's containerd, write counts per image and severity for node_exporter's textfile collector and one JSON report per image under <code>/var/lib/trivy</code>.
-<strong>Why:</strong> Pinned images age. The scan says which of them carry known vulnerabilities that already have a fix – usually a rebuilt image under the same tag (image refresh in the update playbooks) or a new pin.</p>
+<strong>Why:</strong> Pinned images age. The scan says which of them carry known vulnerabilities that already have a fix – usually a rebuilt image under the same tag (image refresh in the update playbook) or a new pin.</p>
 <p class="wie"><strong>How:</strong> binary from the GitHub release with pinned version <em>and</em> sha256 (the Trivy pipeline was compromised in March 2026) → <code>restorecon</code> → script, <code>.trivyignore</code> from <code>trivy_ignore</code> (each entry with a reason), service + timer (nice, idle I/O, 2 GB cap) → first scan in the background. Mail only for fixable CRITICAL/HIGH findings that were not there the night before – CRITICAL the same night, HIGH collected into one Monday digest (findings fixed by then drop out); Grafana alerts only when the scan fails or is older than 36 h. Lessons from the first run: containerd had discarded the layers of two images (second try from the registry), and <code>NoNewPrivileges</code> blocked the transition of <code>k3s kubectl</code> into <code>container_runtime_t</code> – the new Loki AVC alert found it.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>blog_visitor_stats</code></strong> (blog)</p>
-<p><strong>What:</strong> Every night, anonymously counts the previous day's visitors from the ingress log and stores only numbers.
-<strong>Why:</strong> Trends over months, although K3s keeps the logs only for a few days – no IP leaves the server.</p>
-<p class="wie"><strong>How:</strong> copy the script and the country database updater → two systemd timers from templates (<code>flush_handlers</code> before starting) → once: download the country database and backfill the days still available (<code>creates:</code>, <code>loop</code> over 1–5 days).</p>
-</div>
-
-<div class="rolle">
-<p><strong><code>common_auditd</code></strong> (both)</p>
+<p><strong><code>common_auditd</code></strong></p>
 <p><strong>What:</strong> The kernel logs security-relevant events (user files, sudo, SSH configuration, K3s keys …).
 <strong>Why:</strong> Traces for later investigation, and a mail on events that should never happen.</p>
 <p class="wie"><strong>How:</strong> copy the rules file → the handler loads it into the kernel (<code>augenrules --load</code>) → report script and a <code>cron</code> job every ten minutes that mails only the critical keys.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_logrotate</code></strong> (both)</p>
+<p><strong><code>common_logrotate</code></strong></p>
 <p><strong>What:</strong> Rotation rules for logs that have none or incomplete ones (Grafana, Prometheus, fail2ban, rkhunter).
 <strong>Why:</strong> Otherwise they grow without limit.</p>
 <p class="wie"><strong>How:</strong> four <code>copy</code> tasks into <code>/etc/logrotate.d/</code> – no restart needed, logrotate reads them on its next daily run.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_monit</code></strong> (both)</p>
+<p><strong><code>common_monit</code></strong></p>
 <p><strong>What:</strong> Watchdog for services, firewall, pods, certificates, storage and backups; restarts fail2ban if it fails.
 <strong>Why:</strong> Mails only on state changes – so every mail means something. Since 2026-10-19 with a systemd sandbox (exposure 9.6 → 7.1), deliberately without <code>NoNewPrivileges</code>; no SELinux domain, it runs arbitrary checks as root.</p>
 <p class="wie"><strong>How:</strong> check that the mail credentials are there (<code>assert</code>) → find out which services exist on this host (<code>systemctl cat</code> in a <code>loop</code> → <code>zip</code> + <code>selectattr</code>) → check scripts and configuration from templates → check the configuration with <code>monit -t</code> → start.</p>
@@ -702,42 +693,35 @@ The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage)
 <h3>Configuring and checking the application</h3>
 
 <div class="rolle">
-<p><strong><code>blog_wordpress</code></strong> (blog)</p>
-<p><strong>What:</strong> WordPress in the running pod via WP-CLI: installation, hardening plugin, plugins, menu/CSS, AI notice, uploads as WebP below 280 KB (since 2026-10-19), settings, updates.
-<strong>Why:</strong> The blog's setup is reproducible, and updates come along with every run.</p>
-<p class="wie"><strong>How:</strong> everywhere "read the state → change only what is needed": e.g. read the plugin list once (<code>from_json</code>) → install only missing ones (<code>difference</code>), activate only inactive ones (<code>selectattr</code>) → write PHP files as <code>.new</code> first, swap them only on a different checksum → compare versions before and after the updates, restart only then.</p>
-</div>
-
-<div class="rolle">
-<p><strong><code>next_config</code></strong> (Nextcloud)</p>
+<p><strong><code>next_config</code></strong></p>
 <p><strong>What:</strong> Nextcloud in the running pod via <code>occ</code>: domains, URL, mail, database maintenance, office and preview apps, Collabora connection, password policy.
 <strong>Why:</strong> The settings live in the repo instead of only in the running instance.</p>
 <p class="wie"><strong>How:</strong> for every value "get → compare → set": read the current value (<code>occ config:…:get</code>, <code>register</code>) → write only <code>when</code> it differs (<code>changed_when: true</code>) → so an unchanged run reports nothing, and a value changed by hand is reset and shown as a change. As the last step the same chain for the password policy (<code>password_policy.yml</code>): enable the app → read the values → delete differing old values → set them again with a type (<code>--type=integer|boolean</code>).</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>blog_verify</code> / <code>nextcloud_verify</code></strong> (per stack)</p>
+<p><strong><code>nextcloud_verify</code></strong></p>
 <p><strong>What:</strong> Smoke tests after the run: services, pods, HTTPS, certificate, headers, blocked paths, database/cache.
 <strong>Why:</strong> A run that reports "ok" does not mean the site works.</p>
 <p class="wie"><strong>How:</strong> only collect all checks (<code>register _v_*</code>, <code>failed_when: false</code>) → convert to true/false with <code>set_fact</code> (<code>_r_*</code>) → count, print the report, send the mail → only at the very end <code>assert</code> the critical points. Same pattern as the version check: gather first, then prepare, then judge.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_version_active</code></strong> (both)</p>
+<p><strong><code>common_version_active</code></strong></p>
 <p><strong>What:</strong> The counterpart of the version check at the end: compares every pin in <code>versions.yml</code> with what is <em>running</em> – the kubelet version, the deployed charts, the images of running containers, Prometheus/exporter build info, a pending reboot and services still on replaced code.
 <strong>Why:</strong> Installed is not active: a new binary needs a restart, a new image new pods, a new kernel a reboot (found 2026-10-19: a K3s bump had silently never been installed).</p>
 <p class="wie"><strong>How:</strong> read-only queries (<code>command</code>, <code>uri</code>, <code>check_mode: false</code>) → parse the JSON in Jinja (<code>from_json</code>, <code>selectattr</code>, <code>map</code>) → collect one row per component with <code>loop</code> + <code>set_fact</code> → print only the rows that do not match. Never fails the play.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_selinux_monitoring</code></strong> (both)</p>
-<p><strong>What:</strong> Small local SELinux modules (<code>homelab_prometheus</code>, <code>homelab_node_exporter</code>, <code>homelab_mysqld_exporter</code>, <code>homelab_grafana</code>) that give the monitoring services their own domains instead of <code>unconfined_service_t</code>.
+<p><strong><code>common_selinux_monitoring</code></strong></p>
+<p><strong>What:</strong> Small local SELinux modules (<code>homelab_prometheus</code>, <code>homelab_node_exporter</code>, <code>homelab_mysqld_exporter</code>, <code>homelab_redis_exporter</code>, <code>homelab_grafana</code>) that give the monitoring services their own domains instead of <code>unconfined_service_t</code>.
 <strong>Why:</strong> The targeted policy has no module for them; without one they are not confined at all.</p>
 <p class="wie"><strong>How:</strong> render the <code>.te</code> (permissive or not, <code>selinux_monitoring_permissive</code>) and copy the <code>.fc</code> → build with the devel Makefile (<code>selinux-policy-devel</code>) only when a source changed → <code>semodule -i</code> → <code>restorecon</code> the paths of the <code>.fc</code> → restart the service whose label changed. Each module needs <code>init_nnp_daemon_domain()</code> because the units run with <code>NoNewPrivileges</code> – without it Grafana stayed in <code>init_t</code> and failed to start.</p>
 </div>
 
 <div class="rolle">
-<p><strong><code>common_aide_refresh</code></strong> (both)</p>
+<p><strong><code>common_aide_refresh</code></strong></p>
 <p><strong>What:</strong> As the last role, renews the AIDE reference database if the run changed watched files.
 <strong>Why:</strong> Otherwise AIDE reports the run's own changes as a finding the next night.</p>
 <p class="wie"><strong>How:</strong> a single scan compares and writes the new database (<code>aide --update</code>) → evaluate the return code (1–7 = differences, 0 = identical, 14 and up = error) → activate the new database only on differences – the only task that reports "changed".</p>
@@ -751,7 +735,7 @@ The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage)
 </div>
 
 <div class="rolle">
-<p><strong><code>common_image_refresh</code></strong> – For the update playbooks: which deployments have a freshly built image?
+<p><strong><code>common_image_refresh</code></strong> – For the update playbook: which deployments have a freshly built image?
 <strong>How:</strong> a Python script (<code>script</code>) pulls each image again and compares the digest with the running pod → result as JSON → <code>set_fact</code> → only what was really rebuilt gets restarted.</p>
 </div>
 
@@ -785,7 +769,7 @@ the differences. To make that meaningful here:</p>
 <h2 id="kubernetes">Kubernetes from Ansible</h2>
 <p>The applications are Kubernetes objects. Ansible renders them from Jinja2 templates and hands them straight to the
 K3s API with the <code>kubernetes.core.k8s</code> module:</p>
-<pre><code>- name: Redis | Apply Deployment + Service
+<pre><code>- name: Collabora | Apply Deployment + Service
   kubernetes.core.k8s:
     kubeconfig: "{{ k3s_kubeconfig }}"
     state: present
@@ -795,8 +779,8 @@ K3s API with the <code>kubernetes.core.k8s</code> module:</p>
   loop_control:
     label: "{{ (item.kind ~ '/' ~ item.metadata.name) if item is mapping else ((item | length) ~ ' objects') }}"
   vars:
-    k8s_objects: "{{ lookup('ansible.builtin.template', 'redis-deployment.yml.j2') | ansible.builtin.from_yaml_all | select | list }}"
-  register: redis_apply</code></pre>
+    k8s_objects: "{{ lookup('ansible.builtin.template', 'collabora-deployment.yml.j2') | ansible.builtin.from_yaml_all | select | list }}"
+  register: collabora_apply</code></pre>
 <ul>
   <li><code>lookup('template', …)</code> renders the template in memory; <code>from_yaml_all</code> splits it into the
     single objects. Nothing ends up in <code>/tmp</code> – no Secrets either.</li>
@@ -805,9 +789,9 @@ K3s API with the <code>kubernetes.core.k8s</code> module:</p>
   <li><strong>One call or one per object:</strong> on normal runs all objects of a template go to the API in
     <em>one</em> call (the former Calico manifest with 34 objects: under 2 instead of ~30 seconds). Only with <code>--diff</code> (i.e. in
     <code>check-drift.sh</code>) does the loop run per object – only then does the diff show each object's change, and
-    the output names <code>Deployment/redis</code>, <code>Service/redis</code>.</li>
+    the output names <code>Deployment/collabora</code>, <code>Service/collabora</code>.</li>
   <li>The module only reports <code>changed</code> when the object really changes. Follow-up tasks such as "wait for the
-    rollout" depend on <code>redis_apply.changed</code>.</li>
+    rollout" depend on <code>collabora_apply.changed</code>.</li>
   <li>Queries use <code>kubernetes.core.k8s_info</code> (does the Secret exist yet?).</li>
   <li>The Helm charts (cert-manager, nginx-ingress) are managed by <code>kubernetes.core.helm</code>: it compares chart
     version and values of the running release and only upgrades on a difference. With the helm-diff plugin,
@@ -815,8 +799,8 @@ K3s API with the <code>kubernetes.core.k8s</code> module:</p>
   <li>Needed on the server: the <code>python3-kubernetes</code> package (installed by <code>common_k3s</code>); on the
     controller: the <code>kubernetes.core</code> collection ≥ 6.5.0 (Helm 4).</li>
 </ul>
-<p>What happens <em>inside</em> the containers – <code>occ</code> for Nextcloud, <code>wp-cli</code> for WordPress (always
-as <code>www-data</code>) – still runs via <code>k3s kubectl exec</code>.</p>
+<p>What happens <em>inside</em> the containers – <code>occ</code> (always as <code>www-data</code>) – still runs via
+<code>k3s kubectl exec</code>.</p>
 
 <!-- ===================================================================== -->
 <h2 id="idempotency">Idempotency &amp; "changed"</h2>
@@ -843,7 +827,7 @@ change. A task that reports <code>changed</code> every time turns every run into
     <code>--limit</code>, Nextcloud not healthy, exporter password missing from the vault).</li>
   <li><code>failed_when</code> defines what counts as a failure – e.g. "already installed" from
     <code>occ app:install</code> is not one.</li>
-  <li><code>block</code>/<code>rescue</code> in the update playbooks: if a step in the block fails, the <code>rescue</code>
+  <li><code>block</code>/<code>rescue</code> in the update playbook: if a step in the block fails, the <code>rescue</code>
     part runs. It can read <code>ansible_failed_task</code> and <code>ansible_failed_result</code> and prints task name,
     error message and output.</li>
   <li>The <strong>pre-flight check sits outside the block on purpose</strong>: the rescue must only deal with states the
@@ -878,9 +862,10 @@ change. A task that reports <code>changed</code> every time turns every run into
   <tr><td>Renovate</td><td><code>renovate.json5</code></td><td>proposes version updates as pull requests (needs the Renovate app on GitHub)</td></tr>
 </table>
 <p>Renovate is set up cautiously: weekly, at most five open PRs, nothing merged automatically. Major versions
-(Nextcloud 35, MariaDB 11+, Redis 8 …) and K3s minor jumps only come after approval on the "Dependency
-Dashboard", with a note in the PR. nginx stays on the stable branch (even minor). A WP-CLI PR reminds you to update the
-SHA-512 checksum too.</p>
+(the next Nextcloud major, Helm/K3s majors …) and K3s minor jumps only come after approval on the "Dependency
+Dashboard", with a note in the PR. nginx stays on the stable branch (even minor). A helm-diff PR reminds you to update
+<code>helm_diff_sha256</code> too. The MariaDB series (<code>nextcloud_mariadb_repo_version</code>) is not tracked: a series
+change is a migration.</p>
 <pre><code>ansible-lint                      # whole repo
 pre-commit run --all-files        # all hooks over all files
 yamllint .</code></pre>
@@ -892,14 +877,14 @@ yamllint .</code></pre>
 the roles from <code>main</code> (the servers' state), then with the working tree: dry run, real run, second real run, dry
 run. Fails if the second run still changes something, a pod would be rolled out again, a Helm release gets a new
 revision – or if a deliberately changed image version is <em>not</em> detected. No pods run: what happens inside the
-containers (occ, wp-cli) is not part of this test.</p>
-<h3>tests/update/run.sh – failure cases of the update playbooks</h3>
-<p>14 scenarios against stand-ins for <code>kubectl</code>/<code>crictl</code>: healthy, rebuilt image, maintenance mode
-already on, upgrade aborts, failure after a completed upgrade, rollout hangs, update job fails, blog not running, dry run.
+containers (occ) is not part of this test.</p>
+<h3>tests/update/run.sh – failure cases of the update playbook</h3>
+<p>7 scenarios against stand-ins for <code>kubectl</code>/<code>crictl</code>: healthy, rebuilt image, maintenance mode
+already on, upgrade aborts, app update fails, rollout hangs, dry run.
 Checked: exit code, the commands that ran, and the maintenance mode afterwards.</p>
 <h3>scripts/check-drift.sh – against a real server</h3>
 <pre><code>scripts/check-drift.sh nextcloud-k3s.yml &lt;host&gt; --ask-vault-pass
-scripts/check-drift.sh blog.yml &lt;host&gt; --tags blog_k3s_deploy --ask-vault-pass</code></pre>
+scripts/check-drift.sh nextcloud-k3s.yml &lt;host&gt; --tags next_k3s_deploy --ask-vault-pass</code></pre>
 <p>A dry run with <code>--check --diff</code>; it prints only the tasks that would change something, with a readable diff
 (Kubernetes bookkeeping fields hidden). Exit code 0 = no drift. Right after a real run it must say "NO DRIFT" – otherwise
 a task is not idempotent.</p>
@@ -909,7 +894,7 @@ a task is not idempotent.</p>
 <ol class="steps">
   <li>Change it – role, template or <code>versions.yml</code>.</li>
   <li><code>ansible-lint</code> (runs on commit anyway).</li>
-  <li>Kubernetes roles touched: <code>tests/k8s/run.sh</code>; an update playbook touched: <code>tests/update/run.sh</code>.</li>
+  <li>Kubernetes roles touched: <code>tests/k8s/run.sh</code>; the update playbook touched: <code>tests/update/run.sh</code>.</li>
   <li><code>scripts/check-drift.sh &lt;playbook&gt; &lt;host&gt;</code> – shows what the real run will change. Does that match the intent?</li>
   <li>Real run, on one server first, limited with <code>--tags</code> to what is needed.</li>
   <li><code>check-drift.sh</code> once more → "NO DRIFT".</li>
@@ -917,7 +902,7 @@ a task is not idempotent.</p>
 </ol>
 <div class="callout callout-info"><strong>Version update</strong>
 Read the Renovate PR (or your own change in <code>versions.yml</code>) → check the component's release notes →
-<code>check-drift.sh</code> → roll out with the matching tag (e.g. <code>--tags common_k3s,blog_k3s_deploy</code>) →
+<code>check-drift.sh</code> → roll out with the matching tag (e.g. <code>--tags common_k3s,next_k3s_deploy</code>) →
 merge.</div>
 
 <!-- ===================================================================== -->
