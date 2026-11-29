@@ -33,7 +33,7 @@ monit_backup_max_days: 3
 
 # --- Services checked via `systemctl is-active` (alert on state change) ---
 # Only those that actually exist on the host are templated in (see tasks), so
-# the same role is safe on both blog and nextcloud hosts. fail2ban is handled
+# the same list works on EL9 and EL10 hosts (redis vs. valkey). fail2ban is handled
 # separately with auto-restart and is NOT in this list.
 # (nftables is intentionally NOT here - the firewall is checked by
 #  monit-check-firewall.sh, which verifies the ruleset is actually
@@ -48,9 +48,8 @@ monit_candidate_services:
   - redis_exporter
   - loki
   - alloy
-  # Host database and cache of the Nextcloud stack (added 2026-10-20). On the
-  # blog both run as pods - no such units, so they are skipped there, and the
-  # pod check (monit-check-pods.sh) covers them instead.
+  # Host database and cache of the Nextcloud stack (added 2026-10-20): redis
+  # on EL9, valkey on EL10 - the one that does not exist is skipped.
   - mariadb
   - redis
   - valkey      # EL10: replaces redis (inventory/group_vars/all/os.yml)

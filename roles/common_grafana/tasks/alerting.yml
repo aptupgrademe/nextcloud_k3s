@@ -345,7 +345,7 @@
               "Ein Container ist in 15 min mehr als zweimal neu gestartet (Crash-Schleife?).",
               "container_restarts",
           ),
-          # PHP-FPM (php-fpm-exporter in the app pod, both stacks). A request
+          # PHP-FPM (php-fpm-exporter in the app pod). A request
           # in the listen queue waits for a free worker. Short peaks are
           # normal (blog once 30 for one minute, the larger Nextcloud 17 single minutes in
           # 14 days); a queue that stays 5 min never happened up to
