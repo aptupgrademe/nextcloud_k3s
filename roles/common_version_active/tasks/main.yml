@@ -104,7 +104,8 @@
       {{ [{'name': 'node_exporter', 'port': 9100, 'want': node_exporter_version},
           {'name': 'Loki', 'port': 3100, 'want': loki_version},
           {'name': 'Alloy', 'port': 12345, 'want': 'v' ~ alloy_version}]
-         + [{'name': 'mysqld_exporter', 'port': 9104, 'want': mysqld_exporter_version}] }}
+         + [{'name': 'mysqld_exporter', 'port': 9104, 'want': mysqld_exporter_version},
+            {'name': 'redis_exporter', 'port': 9121, 'want': 'v' ~ redis_exporter_version}] }}   # tag name in build_info
 
 # Exit code 1 = reboot needed. -s lists the services running replaced code.
 - name: Active versions | Reboot pending?

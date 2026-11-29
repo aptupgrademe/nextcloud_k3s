@@ -45,6 +45,7 @@ monit_candidate_services:
   - prometheus
   - grafana-server
   - mysqld_exporter
+  - redis_exporter
   - loki
   - alloy
   # Host database and cache of the Nextcloud stack (added 2026-10-20). On the

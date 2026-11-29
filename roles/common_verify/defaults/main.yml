@@ -21,3 +21,4 @@ verify_daemon_domains:
   - {comm: mariadbd,        domain: mysqld_t}
   - {comm: "{{ nextcloud_kv_server_comm }}", domain: redis_t}   # redis-server (EL9) or valkey-server (EL10)
   - {comm: mysqld_exporter, domain: homelab_mysqld_exporter_t}
+  - {comm: redis_exporter,  domain: homelab_redis_exporter_t}   # own domain, enforcing since 2026-11-25

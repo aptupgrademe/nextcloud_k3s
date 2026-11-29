@@ -16,6 +16,7 @@ KEY = {  # metric -> what is missing when it has no series
     'node_memory_MemAvailable_bytes': 'memory metrics (node_exporter)',
     'node_scrape_collector_success{collector="filesystem"} == 1': 'filesystem collector',
     'mysql_up == 1': 'MariaDB exporter',
+    'redis_up == 1': 'Valkey/Redis exporter',
     'phpfpm_up == 1': 'PHP-FPM exporter',
     'container_memory_working_set_bytes': 'container metrics (cAdvisor)',
     'kube_pod_status_phase': 'kube-state-metrics',
