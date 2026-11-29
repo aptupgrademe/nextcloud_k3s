@@ -49,7 +49,7 @@ net.ipv6.conf.default.accept_ra = 0
 # pairs do not. A CIS scanner will flag all/default - this is the reason.
 net.ipv4.conf.all.log_martians = 0
 net.ipv4.conf.default.log_martians = 0
-net.ipv4.conf.{{ ansible_facts['default_ipv4']['interface'] | default('eth0') }}.log_martians = 1
+net.ipv4.conf.{{ sysctl_default_route.stdout | default('') | regex_search('dev ([^ ]+)', '\\1') | default(['eth0'], true) | first }}.log_martians = 1
 
 # --- Ignore ICMP broadcast echo requests (smurf attack mitigation) ---
 net.ipv4.icmp_echo_ignore_broadcasts = 1

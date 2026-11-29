@@ -54,6 +54,16 @@
     mode: "0644"
   notify: apply sysctl
 
+# The uplink for log_martians is read on the host: the play gathers only the
+# "min" fact subset, which has no default_ipv4 - the template always fell back
+# to eth0 (role comparison S2, 2026-11-29). Read-only, so it also runs in --check.
+- name: Sysctl | Uplink interface (default route)
+  ansible.builtin.command: ip -o -4 route show default
+  register: sysctl_default_route
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
 - name: Sysctl | Deploy CIS network hardening
   ansible.builtin.template:
     src: 98-cis-hardening.conf.j2
