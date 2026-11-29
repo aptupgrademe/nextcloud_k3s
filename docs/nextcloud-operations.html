@@ -448,7 +448,7 @@
   During an update, <code>occ upgrade</code> runs automatically.</p>
 
   <h4>Container 2: <code>nginx</code></h4>
-  <p>nginx sidecar (<code>nginx:1.30.6-alpine</code>) on port 80. Serves
+  <p>nginx sidecar (<code>nginx:1.30.7-alpine</code>) on port 80. Serves
   static requests directly from the shared volume; PHP requests are forwarded via
   FastCGI to port 9000. TLS is already terminated by nginx-ingress (F5) –
   nginx only speaks plain HTTP.</p>
@@ -689,8 +689,9 @@ $OCC notify_push:metrics       # "Active connection count" &gt; 0 once clients c
   the clean-up role <code>common_calico</code> was deleted on 2026-10-21.
 </div>
 <p>
-  <code>next_k3s_deploy</code> applies three policies (see the callout below); the oldest, <code>collabora-netpol</code>,
-  restricting the Collabora pod: unlike <code>nextcloud-fpm</code>, Collabora
+  <code>next_k3s_deploy</code> applies three policies in <code>nextcloud</code> (see the callout below) and, since 2026-11-24,
+  <code>default-deny-all</code> in the namespace <code>default</code> (see Security). The oldest, <code>collabora-netpol</code>,
+  restricts the Collabora pod: unlike <code>nextcloud-fpm</code>, Collabora
   has no legitimate reason to ever reach MariaDB or Redis directly, so its
   egress is limited to DNS, the Nextcloud pod (WOPI, port 80/443) and nothing
   else. Ingress is limited to nginx-ingress (host IP) and the Nextcloud pod.
@@ -699,10 +700,14 @@ $OCC notify_push:metrics       # "Active connection count" &gt; 0 once clients c
 kubectl get networkpolicy -n nextcloud
 iptables-nft-save | grep -c KUBE-NWPLCY      # &gt; 0: the controller's chains exist
 
-# Prove enforcement: a pod from another namespace
-kubectl -n default run nptest --image=busybox:1 --restart=Never --rm -i -- \
+# Prove enforcement: a pod from another namespace. Not from "default": since
+# 2026-11-24 default-deny-all blocks everything there (DNS included), so the
+# test would only show that policy. A throw-away namespace has no policy:
+kubectl create namespace nptest
+kubectl -n nptest run nptest --image=busybox:1 --restart=Never --rm -i -- \
   sh -c "nc -w3 -z collabora.nextcloud.svc.cluster.local 9980 &amp;&amp; echo OPEN || echo BLOCKED"
-# → BLOCKED expected</code></pre>
+# → BLOCKED expected
+kubectl delete namespace nptest</code></pre>
 <div class="callout callout-info">
   <strong>In <code>nextcloud</code>: Collabora in both directions, Nextcloud and notify_push since 2026-10-20</strong>
   Collabora parses arbitrary uploaded documents and has no legitimate DB/Redis
@@ -718,8 +723,8 @@ kubectl -n default run nptest --image=busybox:1 --restart=Never --rm -i -- \
 </div>
 <div class="callout callout-warn">
   <strong>Adding a new pod/service to the <code>nextcloud</code> namespace?</strong>
-  Only the Collabora pod is restricted; everything else in the namespace is
-  still default-allow. If you add a NetworkPolicy for another pod, remember
+  Collabora (both directions), Nextcloud (incoming only) and notify_push (both directions) are restricted;
+  everything else in the namespace (e.g. the <code>nextcloud-cron</code> pods) is still default-allow. If you add a NetworkPolicy for another pod, remember
   policies apply per <em>pod label selector</em>, not by pod name – double
   check the <code>podSelector</code> matches before assuming a policy applies.
 </div>
@@ -777,9 +782,20 @@ kubectl -n default run nptest --image=busybox:1 --restart=Never --rm -i -- \
   <tr><td><code>next_packages</code></td><td>Repositories (MariaDB 11.8), packages (MariaDB, Redis, SELinux tools)</td></tr>
   <tr><td><code>next_mariadb</code></td><td>MariaDB setup, create database and user, bind-address to 0.0.0.0</td></tr>
   <tr><td><code>next_redis</code></td><td>Redis bind configuration (localhost + host IP)</td></tr>
-  <tr><td><code>common_selinux</code> (<code>stack: nextcloud</code>)</td><td>SELinux enforcing, <code>container_file_t</code> for HostPath directories (shared with the blog)</td></tr>
+  <tr><td><code>common_selinux</code></td><td>SELinux enforcing, <code>container_file_t</code> for HostPath directories</td></tr>
   <tr><td><code>next_k3s_deploy</code></td><td>K8s manifests: namespace, secrets, ConfigMaps, deployments, ingress, CronJob, NetworkPolicy</td></tr>
   <tr><td><code>next_config</code></td><td>Post-deploy via <code>kubectl exec occ</code>: trusted_domains, apps, WOPI config</td></tr>
+  <tr><td><code>nextcloud_verify</code></td><td>Smoke tests at the end of the run (37 checks, report + mail); uses the shared checks of <code>common_verify</code></td></tr>
+</table>
+
+<h3>Ansible Roles Around the Run (shared)</h3>
+<table>
+  <tr><th>Role</th><th>Task</th></tr>
+  <tr><td><code>common_version_check</code></td><td>First role of <code>nextcloud-k3s.yml</code>: shows installed versions (K3s, Helm, charts) and newer upstream releases; informational, never stops the run</td></tr>
+  <tr><td><code>common_verify</code></td><td>Shared host, K8s and HTTP checks (firewall, fail2ban, SELinux, pods, TLS …); not in the role list itself, <code>nextcloud_verify</code> imports it</td></tr>
+  <tr><td><code>common_version_active</code></td><td>After the checks: is every pin from <code>versions.yml</code> really running (kubelet, charts, images of running containers, pending reboot)?</td></tr>
+  <tr><td><code>common_aide_refresh</code></td><td>Last role: refreshes the AIDE baseline if the run changed anything AIDE watches (otherwise the next AIDE check reports the run's own changes)</td></tr>
+  <tr><td><code>common_image_refresh</code></td><td>Only in <code>nextcloud-update.yml</code>: pulls every image of the Deployments, reports those whose tag was rebuilt upstream and, at the end, removes images no container uses any more</td></tr>
 </table>
 
 <h3>Templates (generating the K8s manifests)</h3>
@@ -803,7 +819,7 @@ kubectl -n default run nptest --image=busybox:1 --restart=Never --rm -i -- \
   <tr>
     <td><code>secret.yml.j2</code></td>
     <td>Secret <code>nextcloud-secrets</code></td>
-    <td>DB credentials, admin password, SMTP data – injected into the pod as environment variables</td>
+    <td>DB credentials, admin password, SMTP data – user names and hosts as environment variables, the passwords as files under <code>/etc/secrets</code> (<code>_FILE</code> convention; the admin password only until the first installation)</td>
   </tr>
   <tr>
     <td><code>external-services.yml.j2</code></td>
@@ -822,7 +838,7 @@ kubectl -n default run nptest --image=busybox:1 --restart=Never --rm -i -- \
   </tr>
   <tr>
     <td><code>networkpolicy.yml.j2</code></td>
-    <td>NetworkPolicies <code>collabora-netpol</code>, <code>nextcloud-netpol</code>, <code>notify-push-netpol</code></td>
+    <td>NetworkPolicies <code>collabora-netpol</code>, <code>nextcloud-netpol</code>, <code>notify-push-netpol</code>; <code>default-deny-all</code> in <code>default</code> (<code>k8s_default_ns_deny</code>)</td>
     <td>Collabora: ingress and egress; Nextcloud pod: ingress only (ingress controller, Collabora WOPI, exporter scrape – egress stays open, no FQDN rules); notify_push: ingress from the ingress controller, egress DNS + host MariaDB/Redis/443 – enforced by K3s's network policy controller</td>
   </tr>
 </table>
@@ -858,7 +874,9 @@ echo "my-vault-password" > .vault_pass
 <p>
   The vault variables flow into the K8s secret
   <code>nextcloud-secrets</code> in the namespace <code>nextcloud</code> during the playbook run.
-  The secret is injected as environment variables into the pod.
+  User names and hosts reach the pod as environment variables; the passwords (DB, SMTP, admin only
+  until the first installation) as files under <code>/etc/secrets</code>, read by the image through the
+  <code>_FILE</code> variables (e.g. <code>MYSQL_PASSWORD_FILE</code>).
 </p>
 <pre><code># Show secret (decoded):
 k3s kubectl get secret nextcloud-secrets -n nextcloud \
@@ -880,8 +898,8 @@ k3s kubectl get secret nextcloud-secrets -n nextcloud \
 
 <pre><code># inventory/group_vars/all/versions.yml
 nextcloud_image_fpm:       "nextcloud:35.0.3-fpm"       # Nextcloud PHP-FPM
-nextcloud_image_nginx:     "nginx:1.30.6-alpine"        # nginx Sidecar
-nextcloud_image_collabora: "collabora/code:26.04.6.1.1" # Collabora CODE
+nextcloud_image_nginx:     "nginx:1.30.7-alpine"        # nginx Sidecar
+nextcloud_image_collabora: "collabora/code:26.04.6.2.1" # Collabora CODE
 nextcloud_image_busybox:   "busybox:1"                  # Init container</code></pre>
 
 <h3>Tag Strategy</h3>
@@ -898,14 +916,14 @@ nextcloud_image_busybox:   "busybox:1"                  # Init container</code><
     <td>Change required in <code>versions.yml</code> (Renovate: only after approval)</td>
   </tr>
   <tr>
-    <td><code>1.30.4-alpine</code></td>
+    <td><code>1.30.7-alpine</code></td>
     <td>nginx stable branch, pinned to the exact patch so a rebuild under the same tag isn't silently skipped</td>
-    <td><code>nginx:1.30.6-alpine</code> (current)</td>
+    <td><code>nginx:1.30.7-alpine</code> (current)</td>
   </tr>
   <tr>
-    <td><code>26.04.6.1.1</code></td>
+    <td><code>26.04.6.2.1</code></td>
     <td>Collabora release patch; checked periodically against Docker Hub</td>
-    <td><code>collabora/code:26.04.6.1.1</code> (current)</td>
+    <td><code>collabora/code:26.04.6.2.1</code> (current)</td>
   </tr>
 </table>
 
@@ -1028,7 +1046,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
 <div class="callout callout-success">
   <strong>Deployment Verification (nextcloud_verify)</strong>
   At the end of <code>nextcloud-k3s.yml</code> the role <code>nextcloud_verify</code>
-  automatically runs 34 smoke tests: services, K8s pods, HTTPS reachability, security headers,
+  automatically runs 37 smoke tests: services, K8s pods, HTTPS reachability, security headers,
   Nextcloud status. Only critical failures (firewall, K3s, pods, HTTPS/TLS …) stop the play; the others are listed in the report and the mail. Afterwards <code>common_version_active</code> (since 2026-10-19) checks that every version from <code>versions.yml</code> is really running: kubelet, deployed charts, images of running containers, Prometheus and exporters, pending reboot, services on old code. It reports only what is not active yet and never stops the play.
 </div>
 
@@ -1046,6 +1064,11 @@ ansible-playbook nextcloud-k3s.yml --limit test --tags next_config --ask-vault-p
 
 # Only update K8s deployments
 ansible-playbook nextcloud-k3s.yml --limit test --tags next_k3s_deploy --ask-vault-pass</code></pre>
+<div class="callout callout-info">
+  <strong>After any run with <code>--tags</code></strong>
+  Also run <code>--tags common_rkhunter,common_aide_refresh</code>, otherwise AIDE and rkhunter send a mail at night
+  about the changed files.
+</div>
 </section>
 
 <!-- ─────────────────────────── COMMANDS ──────────────────────────────── -->
@@ -1100,11 +1123,16 @@ mysql test_nextcloud
 mysqldump --single-transaction test_nextcloud > /tmp/dump.sql</code></pre>
 
 <h3>Redis (Host)</h3>
-<pre><code># Test connection:
-redis-cli ping
+<pre><code># Test connection (password = nextcloud_redis_pass from the vault; the
+# environment variable keeps it out of the process list and the history):
+read -rs REDISCLI_AUTH; export REDISCLI_AUTH
+redis-cli ping            # → PONG
 
-# Flush cache (e.g. after configuration change):
-redis-cli FLUSHALL</code></pre>
+# Flush the cache: FLUSHALL/FLUSHDB/CONFIG are denied for the default user
+# since the ACL (redis_acl_restrict, see Security) → NOPERM. Valkey/Redis keeps
+# no data on disk here, so a restart empties it - and logs out every browser
+# session (PHP sessions live there too):
+systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 </section>
 
 <!-- ─────────────────────────── MONITORING ───────────────────────────── -->
@@ -1112,7 +1140,7 @@ redis-cli FLUSHALL</code></pre>
 <h2>Monitoring</h2>
 
 <p>
-  The monitoring stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + php-fpm_exporter)
+  The monitoring stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + php-fpm_exporter, plus Loki/Alloy for logs)
   runs partly as host services, partly as sidecar containers in the Nextcloud K3s pod.
   Grafana is accessible via K3s ingress on the Nextcloud hostname under <code>/grafana/</code>.
 </p>
@@ -1132,7 +1160,7 @@ redis-cli FLUSHALL</code></pre>
   <code>NodeExporterDown</code>), but no Alertmanager is deployed, so a firing
   rule is only visible in the Prometheus web UI – <em>nobody is notified</em>.
   That is deliberate for a single-node setup: Monit already covers the same
-  ground and mails about it. (Grafana's own five alert rules, see
+  ground and mails about it. (Grafana's own 19 alert rules and the log alerts, see
   <em>Grafana Alerting</em> below, are a third, independent mail path.)
   Don't rely on the Prometheus rules to wake anyone
   up, and if you ever add an Alertmanager, remove the overlapping Monit checks
@@ -1170,6 +1198,14 @@ redis-cli FLUSHALL</code></pre>
       Host service (common_mysqld_exporter); connects via TCP to the
       host MariaDB as user <code>prometheus</code><br>
       Prometheus job: <code>mysqld_nextcloud</code>
+    </p>
+  </div>
+  <div class="card">
+    <div class="label">redis_exporter</div>
+    <div class="value"><code>127.0.0.1:9121</code> (Host)</div>
+    <p style="margin-top:8px;font-size:13px;color:var(--muted)">
+      Host service (common_redis_exporter, since 2026-11-24)<br>
+      Prometheus job: <code>redis_nextcloud</code>
     </p>
   </div>
   <div class="card">
@@ -1354,16 +1390,16 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
 </p>
 <table>
   <tr><th>Alert rule</th><th>Threshold</th><th>Description</th></tr>
-  <tr><td>Festplatte root &gt; 80 %</td><td>80 %</td><td>Root filesystem usage</td></tr>
-  <tr><td>Daten-Partition &gt; 80 %</td><td>80 %</td><td>Usage of /srv or /var</td></tr>
-  <tr><td>Arbeitsspeicher &gt; 90 %</td><td>90 %</td><td>Host RAM usage</td></tr>
-  <tr><td>CPU-Last &gt; 85 %</td><td>85 %</td><td>CPU usage (5-minute average)</td></tr>
+  <tr><td>Festplatte root &gt; 80%</td><td>80 %</td><td>Root filesystem usage</td></tr>
+  <tr><td>Daten-Partition &gt; 80%</td><td>80 %</td><td>Usage of /srv or /var</td></tr>
+  <tr><td>Arbeitsspeicher &gt; 90%</td><td>90 %</td><td>Host RAM usage</td></tr>
+  <tr><td>CPU-Last &gt; 85%</td><td>85 %</td><td>CPU usage (5-minute average)</td></tr>
   <tr><td>Node Exporter nicht erreichbar</td><td>–</td><td>Node Exporter is not responding</td></tr>
   <tr><td>MariaDB nicht erreichbar</td><td>–</td><td><code>mysql_up</code> is 0 or missing: the database does not answer – or the mysqld_exporter itself is down; both need a look (since 2026-11-23)</td></tr>
   <tr><td>Valkey/Redis nicht erreichbar</td><td>–</td><td><code>redis_up</code> is 0 or missing (redis_exporter, since 2026-11-24). Without Valkey/Redis there is no file locking and no PHP sessions</td></tr>
   <tr><td>node_exporter-Collector fehlgeschlagen</td><td>–</td><td>a collector delivers no metrics (rules on them would stay silent, since 2026-10-22)</td></tr>
-  <tr><td>Container-Speicher &gt; 90 % vom Limit</td><td>90 %</td><td>a container close to its memory limit (OOM kill ahead)</td></tr>
-  <tr><td>Container-CPU gedrosselt &gt; 50 %</td><td>50 %</td><td>a container throttled in more than half of its periods</td></tr>
+  <tr><td>Container-Speicher &gt; 90% vom Limit</td><td>90 %</td><td>a container close to its memory limit (OOM kill ahead)</td></tr>
+  <tr><td>Container-CPU gedrosselt &gt; 50%</td><td>50 %</td><td>a container throttled in more than half of its periods</td></tr>
   <tr><td>Container OOM-Kill</td><td>&gt; 0</td><td>a container was killed for lack of memory (15 min)</td></tr>
   <tr><td>Container startet wiederholt neu</td><td>&gt; 2</td><td>more than two restarts in 15 min (crash loop)</td></tr>
   <tr><td>PHP-FPM: Anfragen warten</td><td>&gt; 0</td><td>the listen queue stays non-empty for 5 min – pm.max_children too small (since 2026-10-21)</td></tr>
@@ -1483,11 +1519,11 @@ k3s kubectl get pods -n nextcloud</code></pre>
   When Docker Hub rebuilds <code>nextcloud:35.0.3-fpm</code> itself (e.g. a
   base-image security patch) and the tag in Ansible remains unchanged:
 </p>
-<p><strong>Easiest:</strong> <code>nextcloud-update.yml</code> does exactly this for every image of every Deployment &ndash; pull, compare the digest with the running pods, restart only what was rebuilt, then <code>occ upgrade</code> and <code>app:update</code>:</p>
+<p><strong>Easiest:</strong> <code>nextcloud-update.yml</code> (role <code>common_image_refresh</code>) does exactly this for every image of every Deployment &ndash; pull, compare the digest with the running pods, restart only what was rebuilt, then <code>occ upgrade</code> and <code>app:update</code>:</p>
 <pre><code>ansible-playbook -i inventory/hosts.yml nextcloud-update.yml --limit &lt;host&gt; --ask-vault-pass</code></pre>
 <div class="callout callout-info">
   <strong>Safety net (since 2026-10-12)</strong>
-  The update playbooks check the instance first and refuse to start if it is not healthy. They restart only
+  The update playbook checks the instance first and refuses to start if it is not healthy. It restarts only
   Deployments whose image was actually rebuilt upstream (all images, exporters included). If a step fails, a
   <code>rescue</code> section shows the state (pods, events, logs, the failing command's output) and stops before the
   next server. Nextcloud: maintenance mode is switched off only if the upgrade itself has completed; otherwise it stays on, with instructions. Run <code>--check</code> first to see the pre-flight result without changing anything. How it works:
@@ -1711,7 +1747,7 @@ cat /data/backup/nextcloud-data/cvjm/last-success</code></pre>
   </li>
   <li>
     Run restore script (overwrites the fresh installation):
-    <pre><code>cd ~/www_k3s
+    <pre><code>cd ~/nextcloud_k3s
 ./scripts/nextcloud-restore.sh cvjm
 # older state, e.g. 3 days ago:
 rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/cvjm /tmp/cvjm-3d
@@ -1823,6 +1859,17 @@ k3s kubectl describe clusterissuer letsencrypt-prod</code></pre>
   Common cause: port 80 is blocked by nftables or the provider.
   cert-manager requires port 80 for the HTTP-01 challenge.
 </p>
+
+<h3>IP Blocked by fail2ban</h3>
+<pre><code># Is the IP banned, and in which set?
+nft list ruleset | grep -B3 &lt;ip&gt;   # which f2b_* set (or banned4) holds it
+
+# Unblock the IP
+fail2ban-client unban &lt;ip&gt;   # removes it from every jail and its f2b_* sets
+
+# fail2ban status
+fail2ban-client status
+fail2ban-client status nginx-k3s-scanner</code></pre>
 
 <h3>Nextcloud Errors Briefly During Every Playbook Run</h3>
 <p>
@@ -1997,8 +2044,8 @@ rm -f ~/.ansible/cp/*</code></pre>
     <td><code>common_k3s</code> → nginx-ingress Helm values (<code>keepalive: "32"</code>)</td>
   </tr>
   <tr>
-    <td>TLS – Session Tickets</td>
-    <td>nginx caches the revocation status from the CA and sends it in the TLS handshake → browser saves ~50–100 ms CA round-trip per new session. <code>ssl_session_tickets off</code> enforces forward secrecy.</td>
+    <td>TLS – Session Cache</td>
+    <td>Shared session cache (<code>ssl_session_cache shared:SSL:10m</code>, <code>ssl_session_timeout 1d</code>): a returning client resumes TLS without a full handshake. <code>ssl_session_tickets off</code> enforces forward secrecy. No OCSP stapling (see below).</td>
     <td><code>common_k3s</code> → nginx-ingress Helm values (<code>http-snippets</code>)</td>
   </tr>
   <tr>
@@ -2008,18 +2055,18 @@ rm -f ~/.ansible/cp/*</code></pre>
   </tr>
   <tr>
     <td>Redis File Cache</td>
-    <td>Nextcloud uses Redis (system service on the host) as file-locking backend and for the local memory cache – prevents database locking during parallel uploads and WebDAV accesses</td>
+    <td>Nextcloud uses Redis (system service on the host) as file-locking backend and distributed cache (the local cache is APCu in the pod) – prevents database locking during parallel uploads and WebDAV accesses</td>
     <td><code>next_redis</code>, <code>next_k3s_deploy</code> → <code>custom.config.php</code></td>
   </tr>
   <tr>
     <td>/tmp in RAM</td>
-    <td>PHP-FPM temp directory as <code>emptyDir(Memory)</code> – 64 Mi tmpfs, no disk I/O for temporary upload and preview files</td>
+    <td>PHP-FPM temp directory as <code>emptyDir(Memory)</code> – 256 Mi tmpfs, no disk I/O for temporary upload and preview files</td>
     <td><code>next_k3s_deploy</code> → <code>nextcloud-deployment.yml.j2</code></td>
   </tr>
   <tr>
     <td>PHP OPcache</td>
     <td>Bytecode cache in the container – Nextcloud image ships with OPcache pre-installed; 256&nbsp;MB, <code>max_accelerated_files=20000</code> (Nextcloud with its apps has 15,500–17,800 PHP files), <code>validate_timestamps=0</code>; APCu 128&nbsp;MB (<code>apc.shm_size</code>, PHP default would be 32&nbsp;MB)</td>
-    <td>Nextcloud container default</td>
+    <td><code>next_k3s_deploy</code> → ConfigMap <code>nextcloud-php-config</code> (<code>opcache.ini</code>, in <code>nginx-cm.yml.j2</code>)</td>
   </tr>
   <tr>
     <td>PHP-FPM Pool</td>
@@ -2039,10 +2086,12 @@ curl -sk --resolve nextcloud.example.com:443:127.0.0.1 \
 
 <h3>/tmp in RAM</h3>
 <p>
-  The <code>/tmp</code> directory of the nextcloud-fpm container is mounted as a 64 Mi tmpfs
+  The <code>/tmp</code> directory of the nextcloud-fpm container is mounted as a 256 Mi tmpfs
   (<code>emptyDir: medium: Memory</code>). PHP-FPM writes temporary files there during
   upload processing, thumbnail generation, and OCC operations. Unlike disk I/O, this
-  incurs no I/O wait time.
+  incurs no I/O wait time. 256 Mi rather than 64 Mi: <code>occ app:install</code> downloads an app tarball and
+  extracts it in <code>/tmp</code> at the same time; with 64 Mi the richdocuments extraction was truncated and the
+  app silently failed to install.
 </p>
 <div class="callout callout-warn">
   <strong>Contents are lost on pod restart</strong>
@@ -2059,10 +2108,6 @@ Both verified 2026-09-14.</p>
   <tr><td>OCSP stapling</td><td>Not possible</td><td>Let's Encrypt has retired OCSP; certs from the current LE intermediates carry no OCSP URI, so there is nothing to staple. Re-check: <code>echo | openssl s_client -connect &lt;host&gt;:443 2&gt;/dev/null | openssl x509 -noout -ocsp_uri</code> (empty = still none). Do <strong>not</strong> re-add <code>ssl_stapling</code> to the ingress config.</td></tr>
   <tr><td>Brotli compression</td><td>Not available</td><td>The F5 NGINX OSS ingress image ships no <code>ngx_brotli</code> module, so the <code>brotli</code> ConfigMap keys are inert and responses fall back to gzip. Re-check: <code>kubectl exec -n ingress-nginx &lt;pod&gt; -- nginx -V 2&gt;&amp;1 | grep -i brotli</code> (empty = still absent). Enabling it needs a custom controller image; gzip (level 6) is the active compression.</td></tr>
 </table>
-</section>
-
-<!-- ─────────────────────────── SECURITY ───────────────────────────── -->
-<section id="sicherheit">
 <h3>Tuning of 2026-10-16: measurements and settings</h3>
 <p>
   Based on the Prometheus values of the last 7 days and counts on both hosts. Both hosts have
@@ -2090,6 +2135,10 @@ Both verified 2026-09-14.</p>
   The tmpfs only uses memory while files exist.
 </div>
 
+</section>
+
+<!-- ─────────────────────────── SECURITY ───────────────────────────── -->
+<section id="sicherheit">
 <h2>Security</h2>
 
 <h3>Multi-Layered Protection Strategy</h3>
@@ -2144,7 +2193,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>SELinux</td>
-    <td>Enforcing, <code>container_file_t</code> for HostPath volumes. Since 2026-10-19 the pods themselves run confined as <code>container_t</code> with their own MCS categories (K3s with the <code>k3s-selinux</code> policy and <code>selinux: true</code>; before that they ran as <code>spc_t</code>/<code>unconfined_service_t</code> although SELinux was enforcing – check with <code>ps -eZ</code>). The local module <code>aide_dosfs</code> lets AIDE <code>statfs()</code> the vfat <code>/boot/efi</code>, the last source of AVC denials. The monitoring services (Prometheus, node_exporter, mysqld_exporter, Grafana) run in own domains since 2026-10-19 (<code>common_selinux_monitoring</code>, modules <code>homelab_*</code>), after a permissive learning phase enforcing since 2026-10-21 (the blog since 2026-10-20); the Loki alert mails any enforcing denial.</td>
+    <td>Enforcing, <code>container_file_t</code> for HostPath volumes. Since 2026-10-19 the pods themselves run confined as <code>container_t</code> with their own MCS categories (K3s with the <code>k3s-selinux</code> policy and <code>selinux: true</code>; before that they ran as <code>spc_t</code>/<code>unconfined_service_t</code> although SELinux was enforcing – check with <code>ps -eZ</code>). The local module <code>aide_dosfs</code> lets AIDE <code>statfs()</code> the vfat <code>/boot/efi</code>, the last source of AVC denials. The monitoring services (Prometheus, node_exporter, mysqld_exporter, Grafana) run in own domains since 2026-10-19 (redis_exporter since 2026-11-24, enforcing since 2026-11-25) (<code>common_selinux_monitoring</code>, modules <code>homelab_*</code>), after a permissive learning phase enforcing since 2026-10-21 (the blog since 2026-10-20); the Loki alert mails any enforcing denial.</td>
     <td><code>common_selinux</code></td>
   </tr>
   <tr>
@@ -2153,7 +2202,7 @@ Both verified 2026-09-14.</p>
     <td><code>common_firewall</code>, <code>common_cis_hardening</code></td>
   </tr>
   <tr>
-    <td><code>common_selinux</code>, <code>common_k3s</code>, <code>common_cis_hardening</code></td>
+    <td>Audit</td>
     <td>auditd with hardening rules (sudo, SSH, cron, kernel modules)</td>
     <td><code>common_auditd</code></td>
   </tr>
@@ -2169,12 +2218,12 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Patches</td>
-    <td>dnf-automatic: security updates applied automatically every night between 01:00 and 02:00, followed by an automatic reboot at 03:30 if required (kernel, glibc, systemd); without a reboot, <code>restart-updated-services</code> restarts the services still running replaced code at 03:45 (<code>needs-restarting -s</code>; sshd only after <code>sshd -t</code>, dbus, systemd, k3s, auditd and a few others excluded; mail only when something was restarted); AIDE takes over the new state at 04:00 Vendor repositories without security markings (Grafana, Rancher/k3s-selinux, MariaDB) are never updated by dnf-automatic; <code>update-vendor-repos</code> does that at 02:15 (list: <code>dnf_automatic_vendor_repos</code>). For MariaDB only patch releases of the series pinned in the repo come in; the database service is restarted at 03:45.</td>
+    <td>dnf-automatic: security updates applied automatically every night between 01:00 and 02:00, followed by an automatic reboot at 03:30 if required (kernel, glibc, systemd); without a reboot, <code>restart-updated-services</code> restarts the services still running replaced code at 03:45 (<code>needs-restarting -s</code>; sshd only after <code>sshd -t</code>, dbus, systemd, k3s, auditd and a few others excluded; mail only when something was restarted); AIDE takes over the new state at 04:00. Vendor repositories without security markings (Grafana, Rancher/k3s-selinux, MariaDB) are never updated by dnf-automatic; <code>update-vendor-repos</code> does that at 02:15 (list: <code>dnf_automatic_vendor_repos</code>). For MariaDB only patch releases of the series pinned in the repo come in; the database service is restarted at 03:45.</td>
     <td><code>common_dnf_automatic</code></td>
   </tr>
   <tr>
     <td>Logs</td>
-    <td>Loki + Grafana Alloy: systemd journal, all pod logs, <code>audit.log</code>, <code>fail2ban.log</code> and since 2026-11-24 <code>nextcloud.log</code> (label <code>job="nextcloud"</code> with <code>level</code>), 14 days, 127.0.0.1 only; searchable in Grafana (Explore, datasource Loki). Log alerts: blocked SELinux access (AVC, permissive=0), fail2ban errors, kernel OOM killer, no logs arriving. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
+    <td>Loki + Grafana Alloy: systemd journal, all pod logs, <code>audit.log</code>, <code>fail2ban.log</code> and since 2026-11-24 <code>nextcloud.log</code> (label <code>job="nextcloud"</code> with <code>level</code>), 14 days, 127.0.0.1 only; searchable in Grafana (Explore, datasource Loki). Log alerts: blocked SELinux access (AVC, permissive=0), fail2ban errors, kernel OOM killer, error budget (more than 100 error/warning lines per hour from one unit or container), no logs arriving. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
     <td><code>common_loki</code></td>
   </tr>
   <tr>
@@ -2320,13 +2369,11 @@ Both verified 2026-09-14.</p>
 </p>
 
 <div class="callout callout-info">
-  <strong>Not yet deployed (2026-08-20)</strong>
-  The three items above were added to the Ansible code as part of the
+  <strong>Image allowlist, ServiceAccount hardening, Collabora NetworkPolicy (since 2026-08-20)</strong>
+  These three were added to the Ansible code as part of the
   2026-08-20 CIS/kube-bench hardening pass on the blog cluster and mirrored
-  here for consistency, but <strong>not applied live</strong> – the
-  Nextcloud production hosts (<code>cvjm</code>, <code>sofie</code>) aren't
-  active yet. They take effect on the first real
-  <code>ansible-playbook nextcloud-k3s.yml</code> run. Since 2026-10-20 the Nextcloud pod
+  here. At that time the Nextcloud production hosts (<code>cvjm</code>, <code>sofie</code>) were not
+  active yet; every full <code>ansible-playbook nextcloud-k3s.yml</code> run applies them. Since 2026-10-20 the Nextcloud pod
   has an ingress-only <code>nextcloud-netpol</code> and notify_push its own
   policy; the <code>nextcloud-cron</code> pods are not selected, so the
   wordpress-side "policy startup race" finding still does not apply. If a
@@ -2368,7 +2415,7 @@ Both verified 2026-09-14.</p>
     <td><code>next_k3s_deploy</code> (nginx ConfigMap)</td>
   </tr>
   <tr>
-    <td>Redis requires a password (<code>requirepass</code>)</td>
+    <td>Redis requires a password (<code>requirepass</code>; since 2026-11-24 an ACL user with the same password, see the table above)</td>
     <td>Redis binds to the public host IP (pods reach it that way). It used to be guarded by the nftables rule alone &ndash; now also a password, so a single layer failing does not immediately expose unauthenticated access to sessions/file locks. Since 2026-10-20 also a systemd sandbox like MariaDB’s (exposure 9.2 → 1.4) – it implies NoNewPrivileges, so the local SELinux module <code>homelab_redis_nnp</code> allows the transition into <code>redis_t</code> – and no RDB snapshots (<code>save ""</code>).</td>
     <td><code>next_redis</code>, K8s secret</td>
   </tr>
@@ -2402,7 +2449,7 @@ Both verified 2026-09-14.</p>
   <tr><td>Which devices?</td><td>only <code>/dev/null</code></td><td><code>PrivateDevices=yes</code></td></tr>
   <tr><td>Which writable paths?</td><td>only <code>/var/lib/mysql</code></td><td><code>ProtectSystem=strict</code> + explicit <code>ReadWritePaths</code></td></tr>
   <tr><td>Where does <code>/tmp</code> go?</td><td>temp tables, filesort, ALTER sort files</td><td>a tmpfs of its own (4&nbsp;G) instead of <code>PrivateTmp</code> – since 2026-10-16, see Performance</td></tr>
-  <tr><td><code>skip_name_resolve</code>?</td><td>off → reverse DNS per connection</td><td><code>AF_NETLINK</code> must stay allowed</td></tr>
+  <tr><td><code>skip_name_resolve</code>?</td><td>was off → reverse DNS per connection; on since 2026-10-16</td><td><code>AF_NETLINK</code> stays allowed (glibc enumerates interfaces over netlink; removing it needs a test first)</td></tr>
 </table>
 <div class="callout callout-warn">
   <strong>Two directives must not be set.</strong>
@@ -2556,8 +2603,8 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
         <strong>new</strong> connections (<code>ct state new</code>) to the NodePort range (30000–32767) aimed at the public IPv4/IPv6 addresses. Reason: kube-proxy
         DNATs NodePorts for any dst-type LOCAL address (including the public IP) and then routes them
         through FORWARD — bypassing the INPUT rules. Without this chain the Prometheus exporters
-        (<code>:30104</code>/<code>:30253</code>) were reachable from the internet. Prometheus scrapes
-        them via <code>127.0.0.1</code> only, so loopback stays untouched.<br><strong>Until 2026-09-30</strong> the chain ran at
+        (then <code>:30104</code>/<code>:30253</code>, today the php-fpm exporter on <code>:30254</code> and kube-state-metrics on <code>:30808</code>) were reachable from the internet. Prometheus scrapes
+        them via <code>127.0.0.1</code> (<code>k3s_nodeport_scrape_ip</code>; the host IP only with <code>k3s_kube_proxy_nftables</code>), so loopback stays untouched.<br><strong>Until 2026-09-30</strong> the chain ran at
         <code>raw</code> priority (before conntrack) and dropped <em>every</em> packet in that range, including replies to
         outbound pod connections: flannel masquerades pod egress with <code>--random-fully</code> across the whole port space,
         so about 4&nbsp;% got a public source port in the NodePort range and lost their SYN-ACK (timeouts to GitHub / the app
@@ -2592,8 +2639,8 @@ systemctl reload nftables</code></pre>
 <div class="callout callout-warn">
   <strong>MariaDB bind to 0.0.0.0</strong>
   MariaDB listens on all interfaces so that pods can connect via the host IP.
-  Protection is provided exclusively by nftables (only pod CIDR allowed)
-  and the DB user grant (<code>'nextcloud'@'10.42.%'</code>). Never expose port 3306 publicly.
+  Protection is provided by nftables (only pod CIDR allowed), since 2026-11-24 also by the systemd IP list
+  (<code>host_db_ip_restrict</code>), and by the DB user grant (<code>'nextcloud'@'10.42.%'</code>). Never expose port 3306 publicly.
 </div>
 <div class="callout callout-info">
   <strong>Host key checking in ansible.cfg</strong>
