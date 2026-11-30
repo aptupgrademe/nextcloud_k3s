@@ -139,7 +139,10 @@
         - name: Update | Update all Nextcloud apps
           ansible.builtin.command: "{{ occ }} app:update --all"
           register: app_update
-          changed_when: app_update.stdout | length > 0
+          # Changed only when occ reports "<app> updated". It always prints a line,
+          # also "All apps are up-to-date or no updates could be found", which
+          # used to count as a change and restarted the pod on every run.
+          changed_when: app_update.stdout_lines | select('search', ' updated$') | list | length > 0
 
         - name: Update | Show updated apps
           ansible.builtin.debug:
@@ -282,5 +285,5 @@
           - "After:  {{ (nc_status_after.stdout | default(nc_status_before.stdout) | from_json).versionstring }}"
           - "Rebuilt images: {{ image_refresh_rebuilt | default({}) | dict2items
                | map(attribute='key') | join(', ') or 'none' }}"
-          - "Apps updated: {{ app_update.stdout_lines | default([]) | length }}"
+          - "Apps updated: {{ app_update.stdout_lines | default([]) | select('search', ' updated$') | list | length }}"
           - "{{ pod_status.stdout_lines }}"
