@@ -201,7 +201,7 @@
   failed_when: false
 
 # The richdocuments app stores the Collabora server URL under the app config
-# key "wopi_url" (verified live on cvjm and sofie 2026-10-13, Nextcloud 34:
+# key "wopi_url" (verified live on prod-a and prod-b 2026-10-13, Nextcloud 34:
 # returns https://collabora.<domain>). Recheck the key name after a major
 # richdocuments upgrade in case it gets renamed or split.
 - name: Verify | Nextcloud – richdocuments WOPI URL configured correctly

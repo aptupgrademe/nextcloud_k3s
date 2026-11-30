@@ -59,7 +59,7 @@
 # which has no processor_vcpus - the former
 # ansible_facts['processor_vcpus'] | default(1) therefore always gave ONE
 # worker (found 2026-11-11 in the journal: "aide --update --workers=1" on
-# the 8-core cvjm). nproc is read-only, so it also runs in --check.
+# the 8-core prod-a). nproc is read-only, so it also runs in --check.
 - name: AIDE refresh | Count the CPUs for --workers
   ansible.builtin.command: nproc
   register: aide_nproc

@@ -31,7 +31,7 @@ SELinux, ...) are not part of this test; for those, use the drift check on the
 real servers:
 
 ```bash
-scripts/check-drift.sh nextcloud-k3s.yml cvjm --ask-vault-pass
+scripts/check-drift.sh nextcloud-k3s.yml prod-a --ask-vault-pass
 ```
 
 ## Requirements

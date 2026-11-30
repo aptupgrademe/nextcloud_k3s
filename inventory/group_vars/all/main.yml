@@ -143,7 +143,7 @@ prometheus_retention:  "30d"
 # These were hardcoded in the deployment templates and sized for the original
 # ~8 GB production hosts. They are variables now so each host can size to its
 # own hardware - override in inventory/host_vars/<host>/vars.yml. A roomy host
-# (cvjm: 8 vCPU / 24 GB) keeps/raises them; a smaller host (e.g. sofie) lowers
+# (prod-a: 8 vCPU / 24 GB) keeps/raises them; a smaller host (e.g. prod-b) lowers
 # them. The defaults below reproduce the previous hardcoded values, so any host
 # that overrides nothing behaves exactly as before.
 #

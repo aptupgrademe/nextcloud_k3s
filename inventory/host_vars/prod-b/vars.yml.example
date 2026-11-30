@@ -1,11 +1,11 @@
 ---
 # =============================================================================
-# Host variables – sofie (Nextcloud only)
+# Host variables – prod-b (Nextcloud only)
 #
 # Usage:
 #   1. cp vars.yml.example vars.yml
 #   2. Fill in all CHANGE_ME values
-#   ansible-playbook nextcloud-k3s.yml --limit sofie --ask-vault-pass
+#   ansible-playbook nextcloud-k3s.yml --limit prod-b --ask-vault-pass
 #
 # Sensitive credentials (passwords) are in vault.yml – see vault.yml.example
 # =============================================================================
@@ -28,7 +28,7 @@ nextcloud_ipv4: "{{ server_ipv4 }}"
 nextcloud_ipv6: "{{ server_ipv6 }}"
 
 # --- Database ---
-nextcloud_db:   "sofie_nextcloud"
+nextcloud_db:   "prod_b_nextcloud"
 nextcloud_user: "nextcloud"      # DB username (password → vault.yml)
 
 # --- Hostnames and URLs ---
@@ -57,15 +57,15 @@ grafana_proxy_hostname: "{{ nextcloud_hostname }}"
 # --- Mail / SMTP ---
 mail_from_address: "nextcloud"           # local part only (before @)
 mail_domain:       "CHANGE_ME"           # e.g. example.de
-mail_smtphost:     "CHANGE_ME"           # e.g. smtp.strato.de
+mail_smtphost:     "CHANGE_ME"           # e.g. smtp.example.com
 mail_smtpport:     "587"
 mail_smtpauth:     true
 
 # ===========================================================================
 # RESOURCE SIZING (optional per-host overrides; defaults in group_vars/all/main.yml)
 # ===========================================================================
-# Sized for this host: 6 vCPU / 12 GB, NO swap. sofie also serves far fewer
-# users and much less data than cvjm, so this lower sizing is comfortable, not
+# Sized for this host: 6 vCPU / 12 GB, NO swap. prod-b also serves far fewer
+# users and much less data than prod-a, so this lower sizing is comfortable, not
 # just a hardware constraint. The default container limits
 # (nextcloud 4Gi + collabora 3Gi = 7Gi) plus host MariaDB (~2.5 GB) and the
 # system/k3s (~2 GB) would be too tight together on 12 GB, so the memory limits

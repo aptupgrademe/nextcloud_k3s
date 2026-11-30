@@ -56,7 +56,7 @@
 
 # -----------------------------------------------------------------------------
 # Static or DHCP? Decides whether the template renders the DHCP rules at all.
-# The blog provider hands out IPv4 by DHCP (IPv6 is static); the Nextcloud VPS provider (cvjm, sofie)
+# The blog provider hands out IPv4 by DHCP (IPv6 is static); the Nextcloud VPS provider (prod-a, prod-b)
 # is static for both families. Read from NetworkManager instead of an
 # inventory flag, so a provider change can never leave a stale setting behind.
 # If detection fails, both default to true: allowing DHCP is harmless, a
@@ -290,7 +290,7 @@
 # The migration to this role never removed it, so the blog ran two stacked
 # firewalls; the old one has OUTPUT policy DROP without a DHCP rule and
 # dropped the IPv4 lease renewals ("IPTables-Dropped ... DPT=67", found
-# 2026-09-29). No-op on hosts that never had it (cvjm, sofie). The rules
+# 2026-09-29). No-op on hosts that never had it (prod-a, prod-b). The rules
 # already loaded stay active until the next reboot.
 - name: Firewall | Remove the legacy iptables @reboot job
   ansible.builtin.cron:

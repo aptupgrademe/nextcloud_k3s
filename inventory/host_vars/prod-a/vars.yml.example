@@ -1,11 +1,11 @@
 ---
 # =============================================================================
-# Host variables – cvjm (Nextcloud only)
+# Host variables – prod-a (Nextcloud only)
 #
 # Usage:
 #   1. cp vars.yml.example vars.yml
 #   2. Fill in all CHANGE_ME values
-#   ansible-playbook nextcloud-k3s.yml --limit cvjm --ask-vault-pass
+#   ansible-playbook nextcloud-k3s.yml --limit prod-a --ask-vault-pass
 #
 # Sensitive credentials (passwords) are in vault.yml – see vault.yml.example
 # =============================================================================
@@ -30,7 +30,7 @@ nextcloud_ipv4: "{{ server_ipv4 }}"
 nextcloud_ipv6: "{{ server_ipv6 }}"
 
 # --- Database ---
-nextcloud_db:   "cvjm_nextcloud"
+nextcloud_db:   "prod_a_nextcloud"
 nextcloud_user: "nextcloud"      # DB username (password → vault.yml)
 
 # --- Hostnames and URLs ---
@@ -59,7 +59,7 @@ grafana_proxy_hostname: "{{ nextcloud_hostname }}"
 # --- Mail / SMTP ---
 mail_from_address: "nextcloud"           # local part only (before @)
 mail_domain:       "CHANGE_ME"           # e.g. example.de
-mail_smtphost:     "CHANGE_ME"           # e.g. smtp.strato.de
+mail_smtphost:     "CHANGE_ME"           # e.g. smtp.example.com
 mail_smtpport:     "587"
 mail_smtpauth:     true
 
@@ -67,7 +67,7 @@ mail_smtpauth:     true
 # RESOURCE SIZING (optional per-host overrides; defaults in group_vars/all/main.yml)
 # ===========================================================================
 # Example values for a roomy host (8 vCPU / 24 GB). A smaller host lowers these
-# instead (see inventory/host_vars/sofie/vars.yml.example).
+# instead (see inventory/host_vars/prod-b/vars.yml.example).
 
 # MariaDB buffer pool - hold the whole DB in RAM with headroom (role default 256M).
 mariadb_innodb_buffer_pool_size: "2G"

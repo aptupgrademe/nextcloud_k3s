@@ -159,7 +159,7 @@ data:
             # emptyDir here, a large download to a slow client would fill it and
             # break off (ENOSPC). Like Nextcloud's own nginx example and like the
             # ingress since 2026-10-27, FPM is slowed down to the client instead.
-            # cvjm buffered 113 responses in 14 days (Loki, 2026-11-25), none failed yet.
+            # prod-a buffered 113 responses in 14 days (Loki, 2026-11-25), none failed yet.
             fastcgi_max_temp_file_size    0;
             # Hide PHP version from response headers
             fastcgi_hide_header           X-Powered-By;
@@ -196,7 +196,7 @@ data:
 # – intentionally not duplicated here to avoid conflicting settings.
 # OPcache has no equivalent env var in the image, so it needs this file.
 # Sized for Nextcloud, not copied from the blog: a Nextcloud installation with
-# its apps has 15,500-17,800 PHP files (counted on cvjm/sofie 2026-10-16),
+# its apps has 15,500-17,800 PHP files (counted on prod-a/prod-b 2026-10-16),
 # while max_accelerated_files = 10000 (rounded up internally to 16229) let
 # files fall out of the cache again. 20000 (-> 32531) leaves room for app
 # updates; 256 MB of memory holds them. validate_timestamps = 0, so a full

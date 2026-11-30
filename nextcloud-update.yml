@@ -36,13 +36,13 @@
 # the current state, but pulls, restarts and occ commands are skipped.
 #
 # Usage:
-#   ansible-playbook -i inventory/hosts.yml nextcloud-update.yml --limit cvjm --ask-vault-pass
+#   ansible-playbook -i inventory/hosts.yml nextcloud-update.yml --limit prod-a --ask-vault-pass
 # =============================================================================
 - name: Nextcloud in-place update
   hosts: nextcloud
   gather_facts: false
   become: false
-  # One host completely, then the next (--limit cvjm,sofie). Without serial the
+  # One host completely, then the next (--limit prod-a,prod-b). Without serial the
   # linear strategy would run each task on every host before the next task, so
   # a failure halfway would leave all instances half-updated. A failed host
   # aborts the play before the next one is touched.
@@ -61,12 +61,12 @@
   tasks:
 
     # "hosts: nextcloud" would otherwise hit every instance at once - including
-    # one that is mid-migration and must not be touched (sofie until its
+    # one that is mid-migration and must not be touched (prod-b until its
     # cutover) and the test host. Updates are deliberate, one host at a time.
     - name: Update | Refuse to run without --limit
       ansible.builtin.assert:
         that: ansible_limit is defined
-        fail_msg: "Run with --limit <host>, e.g. --limit cvjm - this playbook restarts Nextcloud."
+        fail_msg: "Run with --limit <host>, e.g. --limit prod-a - this playbook restarts Nextcloud."
       run_once: true
 
     # ---------------------------------------------------------------------

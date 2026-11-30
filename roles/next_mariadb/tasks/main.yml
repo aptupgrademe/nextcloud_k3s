@@ -306,7 +306,7 @@
       innodb_linux_aio               = aio
       # Bounds per-connection/session memory use. Mirrors the WordPress pod's
       # MariaDB tuning (roles/blog_k3s_deploy/templates/mariadb-deployment.yml.j2).
-      # Measured 2026-10-16: at most 12 (cvjm) / 7 (sofie) connections in 7 days.
+      # Measured 2026-10-16: at most 12 (prod-a) / 7 (prod-b) connections in 7 days.
       max_connections                = 50
       tmp_table_size                 = 32M
       max_heap_table_size            = 32M

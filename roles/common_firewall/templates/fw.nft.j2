@@ -300,7 +300,7 @@ table inet filter {
   # --random-fully over the whole port space, so ~4 % of outgoing pod
   # connections got a public source port in the NodePort range and their
   # SYN-ACK was thrown away (connect timeouts to GitHub / the app store from
-  # every K3s host, 2026-07-31 .. 2026-09-30; found in the sofie acceptance test:
+  # every K3s host, 2026-07-31 .. 2026-09-30; found in the prod-b acceptance test:
   # every conntrack entry stuck in SYN_SENT/UNREPLIED had its NAT port there).
   # Replies are "established" for conntrack, so they now pass.
   # ===========================================================================
@@ -366,7 +366,7 @@ table inet filter {
     # fw_dhcp4 / fw_dhcp6 are detected by the role from NetworkManager
     # (ipv4.method / ipv6.method of the uplink). Where DHCP is in use, these
     # rules are PFLICHT: without them the IPv4 lease renewal fails and the
-    # address can be lost. Hosts with a static config (e.g. Contabo) get no
+    # address can be lost. Hosts with a static config (our Nextcloud VPS provider) get no
     # DHCP rules at all - nothing to renew, nothing to allow.
     # -------------------------------------------------------------------------
 {% if fw_dhcp4 | default(true) %}

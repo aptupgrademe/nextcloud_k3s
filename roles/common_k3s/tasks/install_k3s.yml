@@ -117,7 +117,7 @@
 # read-only "events" watches are dropped entirely (near-zero security value,
 # high volume - would otherwise dominate the log).
 # 2026-10-20: also dropped, because they filled the 10 x 100 MB cap in ~4.5
-# days instead of 30 (measured on cvjm, ~230 MB/day): health/discovery/
+# days instead of 30 (measured on prod-a, ~230 MB/day): health/discovery/
 # OpenAPI requests, the API server talking to itself, lease heartbeats
 # (leader election, kubelet) - together ~50 % - and the read-only requests
 # of the platform's own components, service accounts and nodes (~40 %).
@@ -352,7 +352,7 @@
 # The install script comes from the k3s repo at the same tag as the binary
 # (k3s_version), not from get.k3s.io: that always serves the newest script,
 # and it answered HTTP 500 for a while on 2026-09-29 (first run of the new
-# sofie host) while GitHub was fine. Pinned script + pinned binary = the
+# prod-b host) while GitHub was fine. Pinned script + pinned binary = the
 # same install every time. "+" in the tag must be URL-encoded (%2B).
 - name: K3s | Download K3s install script (pinned to {{ k3s_version }})
   ansible.builtin.get_url:

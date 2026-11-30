@@ -21,7 +21,7 @@ clamav_mail: "{{ email }}"
 # common_dnf_automatic). At 02:30 the reboot killed the scan on every update
 # night, so the data was only fully scanned on nights without one.
 # appdata_*/preview is skipped: Nextcloud renders those thumbnails itself
-# from files that are scanned anyway (64 GB on cvjm, a full single-core
+# from files that are scanned anyway (64 GB on prod-a, a full single-core
 # sweep took ~16 h with them).
 clamav_profile:
   label: Nextcloud data
@@ -33,7 +33,7 @@ clamav_profile:
   minute: "30"
 
 # Pure image/video/audio formats the nightly scan skips (matched on the file
-# extension, case-insensitive). They make up most of the data volume (on cvjm
+# extension, case-insensitive). They make up most of the data volume (on prod-a
 # ~260 of ~320 GB) but are rarely a malware carrier; documents, archives,
 # executables, scripts and files without an extension are still scanned.
 # Trade-off: a file disguised with such an extension (evil.exe -> evil.jpg)

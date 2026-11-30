@@ -186,7 +186,7 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   Docker Hub rebuilds under that tag). Pinned to the exact patch 2026-08-20.
 #   Major upgrades strictly one at a time (Nextcloud does not support skipping
 #   a major).
-#   2026-11-03 34.0.5 -> 35.0.2 (major): cvjm first, then sofie, both clean
+#   2026-11-03 34.0.5 -> 35.0.2 (major): prod-a first, then prod-b, both clean
 #   (all app-store apps had a 35 release; occ upgrade ran from the entrypoint
 #   in ~45 s each). The per-host pins in host_vars were dropped afterwards.
 #   2026-11-14 35.0.2 -> 35.0.3 (patch, image on Docker Hub since 2026-11-14 00:23).
@@ -210,7 +210,7 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #
 # nextcloud_image_collabora
 #   2026-11-25 26.04.6.1.1 -> 26.04.6.2.1 (patch release of 2026-11-20, signed; taken before the
-#              two-week rule on the owner's request - test first, then sofie, then cvjm).
+#              two-week rule on the owner's request - test first, then prod-b, then prod-a).
 #   2026-11-16 26.04.5.2.1 -> 26.04.6.1.1 (release of 2026-11-07, within 26.04).
 #   2026-10-26 26.04.5.1.1 -> 26.04.5.2.1 (patch release).
 #   2026-10-11 26.04.3.1.1 -> 26.04.5.1.1 (patch within 26.04).

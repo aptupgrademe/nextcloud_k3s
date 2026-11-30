@@ -428,7 +428,7 @@
       Defaults timestamp_timeout=0
 
 # The Nextcloud VPS provider's AlmaLinux image creates a cloud-init default user "almalinux" with
-# NOPASSWD:ALL in /etc/sudoers.d/90-cloud-init-users (cvjm, sofie; the blog's
+# NOPASSWD:ALL in /etc/sudoers.d/90-cloud-init-users (prod-a, prod-b; the blog's
 # provider image has no such user). Locked, no keys, never logged in - but a
 # passwordless sudo grant has no business existing (found 2026-10-02).
 # The account itself stays: UID 1000 is also the UID metrics-server runs as
@@ -551,7 +551,7 @@
 # read the source as "/var/tmp/var/tmp", thought nothing was mounted and
 # mounted again on every run - shared propagation doubled the stack each
 # time (129 layers after ten runs, changed=1 in every drift check). Hosts
-# that rebooted with the fstab entry in place (cvjm, sofie) only ever had
+# that rebooted with the fstab entry in place (prod-a, prod-b) only ever had
 # one layer, which is why it never showed there.
 - name: CIS | Add hardened mount options for /tmp
   ansible.posix.mount:

@@ -11,7 +11,7 @@
 # module with task-level "vars: ansible_port: 10022" - but task vars apply
 # to the whole task, including the connection that issues the reboot, so it
 # failed right away with "port 10022: Connection refused" and the host was
-# never rebooted (found on the sofie VPS, 2026-09-29). Fire-and-forget over
+# never rebooted (found on the prod-b VPS, 2026-09-29). Fire-and-forget over
 # port 22, then switch the port and wait for the host to come back.
 #
 # async must outlast the sleep: with "async: 1" the watcher of ansible-core 2.21

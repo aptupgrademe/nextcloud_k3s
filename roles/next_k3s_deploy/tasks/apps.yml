@@ -81,7 +81,7 @@
 # The report reads the real state instead of the rc above: right after a pod
 # restart app:enable failed for every App-Store app (the new pod is not yet
 # allowed out to the App Store for a few seconds), and the old report then
-# claimed eleven apps "stay disabled" that were all enabled (sofie/cvjm, 2026-11-25).
+# claimed eleven apps "stay disabled" that were all enabled (prod-b/prod-a, 2026-11-25).
 - name: Apps | Read the enabled apps
   ansible.builtin.command: >-
     k3s kubectl exec -n nextcloud {{ nc_pod.stdout }} -c nextcloud-fpm --

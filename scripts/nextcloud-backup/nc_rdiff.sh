@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # Versionierung aller Nextcloud-Sicherungen mit rdiff-backup.
-#   Quelle: /data/backup/nextcloud-data/<instanz>  (nur die in INSTANCES, derzeit cvjm + sofie)
+#   Quelle: /data/backup/nextcloud-data/<instanz>  (nur die in INSTANCES)
 #   Ziel:   /data/backup/nextcloud-rdiff/  (Spiegel + rückwärts gespeicherte Diffs)
 #
 # Läuft per cron nach den Instanz-Backups. Wartet, bis keines davon mehr läuft
@@ -11,7 +11,7 @@
 # Wiederherstellen eines alten Stands, z. B. eine Datei von vor 3 Tagen:
 #   rdiff-backup list increments /data/backup/nextcloud-rdiff
 #   rdiff-backup --api-version 201 restore --at 3D \
-#       /data/backup/nextcloud-rdiff/cvjm/data/<pfad> /tmp/restore-<name>
+#       /data/backup/nextcloud-rdiff/prod-a/data/<pfad> /tmp/restore-<name>
 # =============================================================================
 
 set -o pipefail
@@ -22,7 +22,14 @@ SRC_HOST=; SRC_PATH=$SRC
 case "$SRC" in *::*) SRC_HOST=${SRC%%::*}; SRC_PATH=${SRC#*::} ;; esac
 DST=${DST:-/data/backup/nextcloud-rdiff}
 KEEP=${KEEP:-365D}   # 30D bis 2026-10-21; Platte des Backup-PCs 7,3 TB, 4,1 TB frei - nichts unnötig löschen
-INSTANCES=${INSTANCES:-"cvjm sofie"}
+# Instanznamen: Umgebungsvariable INSTANCES oder die (nicht versionierte) Datei
+# "instances" neben diesem Skript, z. B. "nc1 nc2" - echte Hostnamen gehören
+# nicht in das öffentliche Repo.
+INSTANCES=${INSTANCES:-$(cat "$(dirname "$0")/instances" 2>/dev/null || true)}
+if [ -z "${INSTANCES// /}" ]; then
+    echo "nc_rdiff.sh: keine Instanzen - INSTANCES setzen oder $(dirname "$0")/instances anlegen" >&2
+    exit 1
+fi
 LOGDIR=${LOGDIR:-/data/backup/nextcloud/logs}
 KEEP_LOGS=30
 RDIFF="rdiff-backup --api-version 201"

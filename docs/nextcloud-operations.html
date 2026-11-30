@@ -307,7 +307,7 @@
   <code>/root/mariadb-series-upgrade/</code>, remove the old server package (the 11.x package refuses to upgrade over 10.x),
   install the new one, <code>mariadb-upgrade</code>, maintenance mode off. Until then the full update leaves MariaDB alone.
   Never change only the repository: dnf would lift the client and libraries and leave the old server in place.
-  Moved to 11.8 on 2026-11-23: Nextcloud was in maintenance mode for 108&nbsp;s (sofie, 65&nbsp;MB) and 155&nbsp;s (cvjm, 379&nbsp;MB),
+  Moved to 11.8 on 2026-11-23: Nextcloud was in maintenance mode for 108&nbsp;s (prod-b, 65&nbsp;MB) and 155&nbsp;s (prod-a, 379&nbsp;MB),
   almost all of it for the packages. Delete the dump by hand afterwards.
 </div>
 
@@ -1706,12 +1706,12 @@ k3s kubectl rollout status  deployment/nextcloud -n nextcloud --timeout=300s</co
 
 <h3>Run Backup</h3>
 <pre><code># On the backup machine (normally started by cron)
-/data/backup/nextcloud/cvjm_backup.sh        # one instance
+/data/backup/nextcloud/prod-a_backup.sh        # one instance
 /data/backup/nextcloud/nc_rdiff.sh           # version all instances
 
 # Logs, one file per run
 ls -t /data/backup/nextcloud/logs/ | head
-cat /data/backup/nextcloud-data/cvjm/last-success</code></pre>
+cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
 <p style="font-size:13px;color:var(--muted)">
   The filled-in <code>&lt;env&gt;_backup.sh</code> files contain real hostnames
   and are gitignored; the repository only carries
@@ -1742,16 +1742,16 @@ cat /data/backup/nextcloud-data/cvjm/last-success</code></pre>
 </p>
 <ol class="steps">
   <li>
-    Set up server (infrastructure) – replace <code>cvjm</code> with the instance name:
-    <pre><code>ansible-playbook nextcloud-k3s.yml --limit cvjm --ask-vault-pass</code></pre>
+    Set up server (infrastructure) – replace <code>prod-a</code> with the instance name:
+    <pre><code>ansible-playbook nextcloud-k3s.yml --limit prod-a --ask-vault-pass</code></pre>
   </li>
   <li>
     Run restore script (overwrites the fresh installation):
     <pre><code>cd ~/nextcloud_k3s
-./scripts/nextcloud-restore.sh cvjm
+./scripts/nextcloud-restore.sh prod-a
 # older state, e.g. 3 days ago:
-rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/cvjm /tmp/cvjm-3d
-BACKUP_DIR=/tmp/cvjm-3d ./scripts/nextcloud-restore.sh cvjm</code></pre>
+rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /tmp/prod-a-3d
+BACKUP_DIR=/tmp/prod-a-3d ./scripts/nextcloud-restore.sh prod-a</code></pre>
     <p style="font-size:13px;color:var(--muted)">
       Process: enable maintenance → stop pod → rsync app files → rsync user data →
       SQL import → fix ownership → start pod → data-fingerprint → files:scan → disable maintenance
@@ -1759,7 +1759,7 @@ BACKUP_DIR=/tmp/cvjm-3d ./scripts/nextcloud-restore.sh cvjm</code></pre>
   </li>
   <li>
     Run Ansible again (ensures occ config: trusted_domains, WOPI, apps):
-    <pre><code>ansible-playbook nextcloud-k3s.yml --limit cvjm --ask-vault-pass</code></pre>
+    <pre><code>ansible-playbook nextcloud-k3s.yml --limit prod-a --ask-vault-pass</code></pre>
     <p style="font-size:13px;color:var(--muted)">
       This step is mandatory on a hostname change, otherwise recommended.
     </p>
@@ -2070,7 +2070,7 @@ rm -f ~/.ansible/cp/*</code></pre>
   </tr>
   <tr>
     <td>PHP-FPM Pool</td>
-    <td>max_children=12 by default, overridable per host (cvjm 30, sofie 20 since 2026-10-16, with a matching container limit), max_requests=500 (worker recycling to prevent memory leaks); FPM status endpoint for Prometheus exporter</td>
+    <td>max_children=12 by default, overridable per host (prod-a 30, prod-b 20 since 2026-10-16, with a matching container limit), max_requests=500 (worker recycling to prevent memory leaks); FPM status endpoint for Prometheus exporter</td>
     <td><code>next_k3s_deploy</code> → ConfigMap <code>nextcloud-fpm-pool-config</code></td>
   </tr>
 </table>
@@ -2111,21 +2111,21 @@ Both verified 2026-09-14.</p>
 <h3>Tuning of 2026-10-16: measurements and settings</h3>
 <p>
   Based on the Prometheus values of the last 7 days and counts on both hosts. Both hosts have
-  plenty of free RAM (cvjm ~19&nbsp;GB, sofie ~8&nbsp;GB available); the changes use it where it
+  plenty of free RAM (prod-a ~19&nbsp;GB, prod-b ~8&nbsp;GB available); the changes use it where it
   measurably helps.
 </p>
 <table>
   <tr><th>Area</th><th>Measurement</th><th>Setting</th><th>Where</th></tr>
-  <tr><td>PHP-FPM workers</td><td>peak cvjm 17 of 20, sofie 10 of 12 busy at once</td><td>cvjm 30 workers (container 6&nbsp;Gi / 3 cores), sofie 20 (5&nbsp;Gi / 2 cores); <code>request_terminate_timeout = 3600s</code> against hung workers (generous so long ZIP downloads are not cut off)</td><td><code>host_vars/&lt;host&gt;/vars.yml</code>: <code>nextcloud_fpm_*</code></td></tr>
-  <tr><td>OPcache</td><td>15,500 (cvjm) / 17,800 (sofie) PHP files; limit 10,000 = 16,229 slots internally</td><td>256&nbsp;MB, <code>max_accelerated_files=20000</code> (32,531 internally)</td><td><code>next_k3s_deploy/templates/nginx-cm.yml.j2</code></td></tr>
+  <tr><td>PHP-FPM workers</td><td>peak prod-a 17 of 20, prod-b 10 of 12 busy at once</td><td>prod-a 30 workers (container 6&nbsp;Gi / 3 cores), prod-b 20 (5&nbsp;Gi / 2 cores); <code>request_terminate_timeout = 3600s</code> against hung workers (generous so long ZIP downloads are not cut off)</td><td><code>host_vars/&lt;host&gt;/vars.yml</code>: <code>nextcloud_fpm_*</code></td></tr>
+  <tr><td>OPcache</td><td>15,500 (prod-a) / 17,800 (prod-b) PHP files; limit 10,000 = 16,229 slots internally</td><td>256&nbsp;MB, <code>max_accelerated_files=20000</code> (32,531 internally)</td><td><code>next_k3s_deploy/templates/nginx-cm.yml.j2</code></td></tr>
   <tr><td>APCu (<code>memcache.local</code>)</td><td>PHP default 32&nbsp;MB, one segment per pod shared by all workers</td><td><code>apc.shm_size = 128M</code></td><td>same file</td></tr>
   <tr><td>MariaDB temp files</td><td>2,000–3,500 temp tables a day on disk (TEXT columns never fit the memory engine)</td><td>private tmpfs: <code>/tmp</code> 4&nbsp;G, <code>/var/tmp</code> 64&nbsp;M</td><td><code>next_mariadb/files/systemd-hardening.conf</code></td></tr>
-  <tr><td>Collabora</td><td>"office failed to load" on a cold start</td><td>warm children: cvjm 10 (limit 8&nbsp;Gi), sofie 6 (4&nbsp;Gi)</td><td><code>collabora_num_prealloc</code>, <code>collabora_mem_limit</code></td></tr>
+  <tr><td>Collabora</td><td>"office failed to load" on a cold start</td><td>warm children: prod-a 10 (limit 8&nbsp;Gi), prod-b 6 (4&nbsp;Gi)</td><td><code>collabora_num_prealloc</code>, <code>collabora_mem_limit</code></td></tr>
   <tr><td>Kernel</td><td>inotify default 128 instances; write-back at 10/30&nbsp;% of RAM</td><td>8192 instances / 524288 watches; write-back 5/10&nbsp;%; plus <code>dmesg_restrict</code>, <code>tcp_rfc1337</code>, <code>protected_fifos/regular=2</code></td><td><code>common_sysctl</code></td></tr>
 </table>
 <p>
   <strong>Deliberately unchanged:</strong> the InnoDB buffer pool (hit ratio &gt; 99.8&nbsp;%, larger
-  than the data on both hosts – cvjm 2&nbsp;GB for 344&nbsp;MB) and Redis (1–1.5&nbsp;MB used). More
+  than the data on both hosts – prod-a 2&nbsp;GB for 344&nbsp;MB) and Redis (1–1.5&nbsp;MB used). More
   memory gains nothing there. Free RAM is not wasted anyway: Linux uses it as file cache.
 </p>
 <div class="callout callout-warn">
@@ -2151,7 +2151,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>SSH</td>
-    <td>Port 10022, key-only (<code>PermitRootLogin without-password</code>), hardened sshd_config, Fail2Ban, <code>sshd_config.d/00-hardening.conf</code> pins key-only ahead of provider drop-ins (the provider drop-in <code>50-cloud-init.conf</code> otherwise re-enabled passwords, found 2026-09-30). It also pins <code>X11Forwarding no</code>, which AlmaLinux’s <code>50-redhat.conf</code> otherwise set to <code>yes</code> (found 2026-10-02). Optional country filter for port 10022 (<code>fw_ssh_geo_countries</code>, e.g. <code>[DE]</code>; enabled on the blog and on cvjm since 2026-10-02, not on sofie; see the WordPress operations doc). Since 2026-11-24 <code>00-hardening.conf</code> also pins the algorithms (<code>ssh_pin_crypto</code>): key exchange post-quantum first (<code>mlkem768x25519-sha256</code>, <code>sntrup761x25519</code>), then curve25519; only AEAD ciphers (ChaCha20-Poly1305, AES-GCM) and ETM MACs. GSSAPI is off since 2026-11-23. <code>sshd -t</code> validates every new configuration before it replaces the old one.</td>
+    <td>Port 10022, key-only (<code>PermitRootLogin without-password</code>), hardened sshd_config, Fail2Ban, <code>sshd_config.d/00-hardening.conf</code> pins key-only ahead of provider drop-ins (the provider drop-in <code>50-cloud-init.conf</code> otherwise re-enabled passwords, found 2026-09-30). It also pins <code>X11Forwarding no</code>, which AlmaLinux’s <code>50-redhat.conf</code> otherwise set to <code>yes</code> (found 2026-10-02). Optional country filter for port 10022 (<code>fw_ssh_geo_countries</code>, e.g. <code>[DE]</code>; enabled on the blog and on prod-a since 2026-10-02, not on prod-b; see the WordPress operations doc). Since 2026-11-24 <code>00-hardening.conf</code> also pins the algorithms (<code>ssh_pin_crypto</code>): key exchange post-quantum first (<code>mlkem768x25519-sha256</code>, <code>sntrup761x25519</code>), then curve25519; only AEAD ciphers (ChaCha20-Poly1305, AES-GCM) and ETM MACs. GSSAPI is off since 2026-11-23. <code>sshd -t</code> validates every new configuration before it replaces the old one.</td>
     <td><code>common_ssh</code>, <code>common_fail2ban</code>, <code>common_firewall</code></td>
   </tr>
   <tr>
@@ -2285,7 +2285,7 @@ Both verified 2026-09-14.</p>
 
 <h3>Hardening November 2026: what changed and what to watch in operation</h3>
 <p>
-  After a review (2026-11-23) these measures ran for a night on the test server first and reached sofie and cvjm on
+  After a review (2026-11-23) these measures ran for a night on the test server first and reached prod-b and prod-a on
   2026-11-24. Each has a switch in the role defaults or <code>group_vars</code>; to roll one back, set its switch to
   <code>false</code> and run the role.
 </p>
@@ -2347,7 +2347,7 @@ Both verified 2026-09-14.</p>
 <p>
   <code>collabora.&lt;domain&gt;</code> has to be reachable from the internet: when a document is opened, the user's
   <em>browser</em> loads the Office UI directly from there. The service is protected not by being unreachable but by the
-  following (tested from outside on 2026-09-30, identical on cvjm and sofie):
+  following (tested from outside on 2026-09-30, identical on prod-a and prod-b):
 </p>
 <table>
   <tr><th>Request from outside</th><th>Result</th><th>Why</th></tr>
@@ -2372,7 +2372,7 @@ Both verified 2026-09-14.</p>
   <strong>Image allowlist, ServiceAccount hardening, Collabora NetworkPolicy (since 2026-08-20)</strong>
   These three were added to the Ansible code as part of the
   2026-08-20 CIS/kube-bench hardening pass on the blog cluster and mirrored
-  here. At that time the Nextcloud production hosts (<code>cvjm</code>, <code>sofie</code>) were not
+  here. At that time the Nextcloud production hosts (<code>prod-a</code>, <code>prod-b</code>) were not
   active yet; every full <code>ansible-playbook nextcloud-k3s.yml</code> run applies them. Since 2026-10-20 the Nextcloud pod
   has an ingress-only <code>nextcloud-netpol</code> and notify_push its own
   policy; the <code>nextcloud-cron</code> pods are not selected, so the
@@ -2510,7 +2510,7 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
 </p>
 <div class="callout callout-warn">
   <strong>Expiration is pinned to 0</strong>
-  <code>expiration</code> is set explicitly to 0 ("never expires"). cvjm still had <code>expiration=300</code>
+  <code>expiration</code> is set explicitly to 0 ("never expires"). prod-a still had <code>expiration=300</code>
   from the old server; enabling the app made every password older than 300 days count as expired at the next
   login. Always read an app's existing settings before enabling it: <code>occ config:list password_policy</code>.
 </div>

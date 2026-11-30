@@ -39,7 +39,7 @@ kernel_read_psi(homelab_node_exporter_t)
 {% endif %}
 # selinux collector: reads the enforce state and /etc/selinux/config. Visible as
 # AVCs on EL10; on EL9 hidden by dontaudit - there node_selinux_current_mode was
-# silently -1 instead of 1 (found 2026-11-23 on test and sofie, review R6).
+# silently -1 instead of 1 (found 2026-11-23 on test and prod-b, review R6).
 # Same rules as the blog since 2026-11-06.
 selinux_get_enforce_mode(homelab_node_exporter_t)
 seutil_read_config(homelab_node_exporter_t)

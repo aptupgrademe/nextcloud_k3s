@@ -34,7 +34,7 @@ nextcloud_preview_jpeg_quality: 70
 # WebSocket push instead of ~30s client polling. OFF by default: it adds a
 # Deployment + /push ingress route and needs a live-verified rollout (binary
 # path, bind address, `occ notify_push:setup` self-test). Enabled per host in
-# host_vars - on cvjm and sofie since their K3s cutover (self-test passes).
+# host_vars - on prod-a and prod-b since their K3s cutover (self-test passes).
 nextcloud_notify_push_enabled: false
 
 # App users land on after login ('files', 'dashboard', ...). Empty = Nextcloud's

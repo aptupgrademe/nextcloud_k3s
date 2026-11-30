@@ -57,6 +57,6 @@ grafana_proxy_hostname: "{{ nextcloud_hostname }}"
 # --- Mail / SMTP ---
 mail_from_address: "homelab"             # local part only (before @)
 mail_domain:       "CHANGE_ME"           # e.g. example.de
-mail_smtphost:     "CHANGE_ME"           # e.g. smtp.strato.de
+mail_smtphost:     "CHANGE_ME"           # e.g. smtp.example.com
 mail_smtpport:     "587"
 mail_smtpauth:     true

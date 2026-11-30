@@ -3,9 +3,9 @@
 #
 # Usage:
 #   ./nextcloud-restore.sh <environment>
-#   BACKUP_DIR=/tmp/cvjm-3d ./nextcloud-restore.sh cvjm   # an older state from rdiff
+#   BACKUP_DIR=/tmp/prod-a-3d ./nextcloud-restore.sh prod-a   # an older state from rdiff
 #
-# Environments:  test | sofie | cvjm
+# Environments:  any host name of the Ansible inventory (e.g. test)
 #
 # Reads the layout written by scripts/nextcloud-backup/ (nc_backup_lib.sh):
 #   /data/backup/nextcloud-data/<env>/{www,data,db/<db>_<date>_<time>.sql.gz}
@@ -22,28 +22,23 @@
 #   - Redis cache (ephemeral, rebuilt automatically)
 #   - Let's Encrypt certificates (reissued automatically by cert-manager)
 #
-# K3s hosts only. A native install (e.g. sofie before its migration) is
+# K3s hosts only. A native install (e.g. prod-b before its migration) is
 # refused - restore it by hand, see scripts/nextcloud-backup/README.md.
 
 set -euo pipefail
 
 ENV="${1:-}"
 if [[ -z "$ENV" ]]; then
-  echo "Usage: $0 <environment>"
-  echo "       environments: test | sofie | cvjm"
+  echo "Usage: $0 <environment>   (a host name from the Ansible inventory, e.g. test)"
   exit 1
 fi
-
-case "$ENV" in
-  test)  DB_NAME="test_nextcloud"  ;;
-  sofie) DB_NAME="sofie_nextcloud" ;;
-  cvjm)  DB_NAME="cvjm_nextcloud"  ;;
-  *)
-    echo "Unknown environment: $ENV"
-    echo "Valid values: test | sofie | cvjm"
-    exit 1
-    ;;
-esac
+if [[ ! "$ENV" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+  echo "Invalid environment name: $ENV"
+  exit 1
+fi
+# The database is named <host>_nextcloud on every host (nextcloud_db in
+# host_vars); DB_NAME=... overrides it for a host that differs.
+DB_NAME="${DB_NAME:-${ENV}_nextcloud}"
 REMOTE_USER="root"
 BACKUP_DIR="${BACKUP_DIR:-/data/backup/nextcloud-data/$ENV}"
 

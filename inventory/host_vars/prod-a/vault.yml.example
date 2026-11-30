@@ -1,9 +1,9 @@
 ---
-# cvjm – Sensitive credentials
+# prod-a – Sensitive credentials
 # 1. Copy this file:  cp vault.yml.example vault.yml
 # 2. Fill in your values below
 # 3. Encrypt before committing to your private repo:
-#      ansible-vault encrypt inventory/host_vars/cvjm/vault.yml
+#      ansible-vault encrypt inventory/host_vars/prod-a/vault.yml
 
 # --- Let's Encrypt ---
 email: "admin@example.de"

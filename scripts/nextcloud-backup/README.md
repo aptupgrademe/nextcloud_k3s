@@ -20,6 +20,7 @@ instance over SSH as root and needs no password: the DB dump uses
 | `nc_rdiff.sh` | yes | Versions the instances in `INSTANCES`; waits for running backups |
 | `example_backup.sh.example` | yes | Template for one instance |
 | `<name>_backup.sh` | **no** (gitignored) | Filled-in copy with the real hostname |
+| `instances` | **no** (gitignored) | Instance names for `nc_rdiff.sh`, one line, e.g. `prod-a prod-b` |
 
 **How a run works, without maintenance mode on purpose:** the backup runs when
 the backup machine boots and daily, often during the day, and a maintenance mode
@@ -41,10 +42,11 @@ minutes (e.g. a new share) is missing. File data is never broken.
 
 ```bash
 cp -a scripts/nextcloud-backup/. /data/backup/nextcloud/
-cp example_backup.sh.example cvjm_backup.sh   # fill in, chmod 750
+cp example_backup.sh.example prod-a_backup.sh   # fill in, chmod 750
+echo "prod-a prod-b" > instances               # names as in nextcloud-data/ (nc_rdiff.sh)
 crontab -e
-  @reboot     /data/backup/nextcloud/cvjm_backup.sh
-  30 12 * * * /data/backup/nextcloud/cvjm_backup.sh
+  @reboot     /data/backup/nextcloud/prod-a_backup.sh
+  30 12 * * * /data/backup/nextcloud/prod-a_backup.sh
   @reboot     sleep 900; /data/backup/nextcloud/nc_rdiff.sh
   15 13 * * * /data/backup/nextcloud/nc_rdiff.sh
 ```
@@ -77,8 +79,8 @@ source would record everything as deleted).
 ## Restore (K3s instance)
 
 ```bash
-B=/data/backup/nextcloud-data/cvjm          # or an older state from rdiff:
-# rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/cvjm /tmp/cvjm-3d
+B=/data/backup/nextcloud-data/prod-a          # or an older state from rdiff:
+# rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /tmp/prod-a-3d
 ssh root@HOST 'k3s kubectl scale deploy/nextcloud -n nextcloud --replicas=0'
 rsync -a --delete $B/www/  root@HOST:/srv/nextcloud-www/
 rsync -a --delete $B/data/ root@HOST:/data/

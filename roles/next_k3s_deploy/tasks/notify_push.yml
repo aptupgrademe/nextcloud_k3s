@@ -119,7 +119,7 @@
 # Nextcloud back, and is seen as a trusted proxy. Saves the endpoint only on
 # success, so a failure leaves clients on polling.
 # "notify_push:setup" saves the endpoint and prints "configuration saved" on
-# EVERY run, so it reported "changed" every time (found 2026-10-13 on sofie).
+# EVERY run, so it reported "changed" every time (found 2026-10-13 on prod-b).
 # Read the stored endpoint first: setup only when it differs (first run, new
 # host name), otherwise the read-only "notify_push:self-test" - same checks,
 # nothing written. Both fail the task when a check fails.

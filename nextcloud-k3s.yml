@@ -29,7 +29,7 @@
 # Afterwards change ansible_port to 10022 in host_vars - the switch only
 # lasts for that one run.
 #
-# Production hosts (cvjm, sofie) require host_vars and encrypted vault.yml
+# Production hosts (prod-a, prod-b) require host_vars and encrypted vault.yml
 # before running without --limit.
 #
 # Usage:
@@ -43,8 +43,8 @@
 #
 #   # Specific host examples:
 #   ansible-playbook nextcloud-k3s.yml --limit test  --ask-vault-pass
-#   ansible-playbook nextcloud-k3s.yml --limit cvjm  --ask-vault-pass
-#   ansible-playbook nextcloud-k3s.yml --limit sofie --ask-vault-pass
+#   ansible-playbook nextcloud-k3s.yml --limit prod-a  --ask-vault-pass
+#   ansible-playbook nextcloud-k3s.yml --limit prod-b --ask-vault-pass
 #
 #   # All nextcloud hosts at once:
 #   ansible-playbook nextcloud-k3s.yml --ask-vault-pass

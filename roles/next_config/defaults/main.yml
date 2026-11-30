@@ -13,12 +13,12 @@ nextcloud_password_policy:
   - { key: minLength,                value: "12", type: integer }
   - { key: enforceNonCommonPassword, value: "1",  type: boolean }
   - { key: enforceHaveIBeenPwned,    value: "1",  type: boolean }
-  # 0 = passwords never expire. Set EXPLICITLY: cvjm still had expiration=300
+  # 0 = passwords never expire. Set EXPLICITLY: prod-a still had expiration=300
   # from the old server; enabling the app on 2026-10-13 made every password
   # older than 300 days "expired" at the next login, until this was set.
   - { key: expiration,               value: "0",  type: integer }
   # Off on purpose (2026-10-13): length + leak check matter more than
-  # character classes, and cvjm still had these from the old server. Pinned so
+  # character classes, and prod-a still had these from the old server. Pinned so
   # every host has the same rules and no leftover can come back.
   - { key: enforceUpperLowerCase,    value: "0",  type: boolean }
   - { key: enforceNumericCharacters, value: "0",  type: boolean }
