@@ -100,12 +100,13 @@
   check_mode: false   # read-only GET; uri is skipped in --check otherwise
   failed_when: false
   vars:
+    # Alloy and redis_exporter report their tag name ("v1.2.3") in build_info.
     _va_exporters: >-
       {{ [{'name': 'node_exporter', 'port': 9100, 'want': node_exporter_version},
           {'name': 'Loki', 'port': 3100, 'want': loki_version},
           {'name': 'Alloy', 'port': 12345, 'want': 'v' ~ alloy_version}]
          + [{'name': 'mysqld_exporter', 'port': 9104, 'want': mysqld_exporter_version},
-            {'name': 'redis_exporter', 'port': 9121, 'want': 'v' ~ redis_exporter_version}] }}   # tag name in build_info
+            {'name': 'redis_exporter', 'port': 9121, 'want': 'v' ~ redis_exporter_version}] }}
 
 # Exit code 1 = reboot needed. -s lists the services running replaced code.
 - name: Active versions | Reboot pending?
