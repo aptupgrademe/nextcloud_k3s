@@ -449,7 +449,7 @@
   Bei einem Update läuft <code>occ upgrade</code> automatisch.</p>
 
   <h4>Container 2: <code>nginx</code></h4>
-  <p>nginx-Sidecar (<code>nginx:1.30.7-alpine</code>) auf Port 80. Beantwortet
+  <p>nginx-Sidecar (<code>nginx:1.30.8-alpine</code>) auf Port 80. Beantwortet
   statische Anfragen direkt aus dem gemeinsamen Volume; PHP-Anfragen werden per
   FastCGI an Port 9000 weitergeleitet. TLS ist bereits durch nginx-ingress (F5)
   terminiert – nginx spricht nur plain HTTP.</p>
@@ -904,7 +904,7 @@ k3s kubectl get secret nextcloud-secrets -n nextcloud \
 
 <pre><code># inventory/group_vars/all/versions.yml
 nextcloud_image_fpm:       "nextcloud:35.0.3-fpm"       # Nextcloud PHP-FPM
-nextcloud_image_nginx:     "nginx:1.30.7-alpine"        # nginx Sidecar
+nextcloud_image_nginx:     "nginx:1.30.8-alpine"        # nginx Sidecar
 nextcloud_image_collabora: "collabora/code:26.04.6.2.1" # Collabora CODE
 nextcloud_image_busybox:   "busybox:1"                  # Init-Container</code></pre>
 
@@ -922,9 +922,9 @@ nextcloud_image_busybox:   "busybox:1"                  # Init-Container</code><
     <td>Änderung in <code>versions.yml</code> nötig (Renovate: nur nach Freigabe)</td>
   </tr>
   <tr>
-    <td><code>1.30.7-alpine</code></td>
+    <td><code>1.30.8-alpine</code></td>
     <td>nginx-Stable-Branch, auf den exakten Patch gepinnt, damit ein Rebuild unter demselben Tag nicht stillschweigend übersprungen wird</td>
-    <td><code>nginx:1.30.7-alpine</code> (aktuell)</td>
+    <td><code>nginx:1.30.8-alpine</code> (aktuell)</td>
   </tr>
   <tr>
     <td><code>26.04.6.2.1</code></td>
@@ -1733,7 +1733,7 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
 <p style="font-size:13px;color:var(--muted)">
   Die ausgefüllten <code>&lt;env&gt;_backup.sh</code> enthalten echte Hostnamen und
   sind per <code>.gitignore</code> ausgeschlossen, im Repository liegt nur
-  <code>example_backup.sh.example</code>. Nach jedem erfolgreichen Lauf bekommt
+  <code>example_backup.sh.example</code>. Ebenso lokal bleibt die Datei <code>instances</code> neben <code>nc_rdiff.sh</code> mit den Instanznamen in einer Zeile (seit 30.11.2026, vorher fest im Skript). Nach jedem erfolgreichen Lauf bekommt
   die Instanz <code>/var/lib/nextcloud-backup/last-success</code>. Monit
   (<code>nc_backup</code>) mailt, wenn die Datei älter als
   <code>monit_backup_max_days</code> (3) ist (geprüft stündlich in Minute 17–18; ein Ein-Minuten-Fenster wurde beim 2-Minuten-Takt je nach Startzeit nie getroffen, korrigiert 04.10.2026). Das deckt ein scheiterndes Backup
@@ -2250,7 +2250,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Logs</td>
-    <td>Loki + Grafana Alloy: systemd-Journal, alle Pod-Logs, <code>audit.log</code>, <code>fail2ban.log</code> und seit 24.11.2026 <code>nextcloud.log</code> (Label <code>job="nextcloud"</code> mit <code>level</code>), 14 Tage, nur 127.0.0.1; durchsuchbar in Grafana (Explore, Datenquelle Loki). Log-Alarme: blockierter SELinux-Zugriff (AVC, permissive=0), fail2ban-Fehler, OOM-Killer des Kernels, Fehler-Budget (über 100 Fehler-/Warnzeilen pro Stunde aus einer Unit oder einem Container), keine Logs mehr. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
+    <td>Loki + Grafana Alloy: systemd-Journal, alle Pod-Logs, <code>audit.log</code>, <code>fail2ban.log</code> und seit 24.11.2026 <code>nextcloud.log</code> (Label <code>job="nextcloud"</code> mit <code>level</code>), 14 Tage, nur 127.0.0.1; durchsuchbar in Grafana (Explore, Datenquelle Loki). Log-Alarme: blockierter SELinux-Zugriff (AVC, permissive=0), fail2ban-Fehler, OOM-Killer des Kernels, Fehler-Budget (über 100 Fehler-/Warnzeilen pro Stunde aus einer Unit oder einem Container), keine Logs mehr. Die Access-Logs von Ingress und nginx-Sidecar enden seit Ende November 2026 mit Zeitfeldern in Sekunden (Ingress: Gesamtzeit, Verbindungsaufbau zum Pod, Antwortzeit des Pods; Sidecar: Gesamtzeit und PHP-FPM-Anteil, Review P1): so lässt sich eine langsame Anfrage Ingress/TLS, Sidecar oder PHP zuordnen. Die fail2ban-Filter prüfen nur den Zeilenanfang und sind davon nicht betroffen. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
     <td><code>common_loki</code></td>
   </tr>
   <tr>

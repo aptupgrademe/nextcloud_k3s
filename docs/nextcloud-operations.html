@@ -448,7 +448,7 @@
   During an update, <code>occ upgrade</code> runs automatically.</p>
 
   <h4>Container 2: <code>nginx</code></h4>
-  <p>nginx sidecar (<code>nginx:1.30.7-alpine</code>) on port 80. Serves
+  <p>nginx sidecar (<code>nginx:1.30.8-alpine</code>) on port 80. Serves
   static requests directly from the shared volume; PHP requests are forwarded via
   FastCGI to port 9000. TLS is already terminated by nginx-ingress (F5) –
   nginx only speaks plain HTTP.</p>
@@ -898,7 +898,7 @@ k3s kubectl get secret nextcloud-secrets -n nextcloud \
 
 <pre><code># inventory/group_vars/all/versions.yml
 nextcloud_image_fpm:       "nextcloud:35.0.3-fpm"       # Nextcloud PHP-FPM
-nextcloud_image_nginx:     "nginx:1.30.7-alpine"        # nginx Sidecar
+nextcloud_image_nginx:     "nginx:1.30.8-alpine"        # nginx Sidecar
 nextcloud_image_collabora: "collabora/code:26.04.6.2.1" # Collabora CODE
 nextcloud_image_busybox:   "busybox:1"                  # Init container</code></pre>
 
@@ -916,9 +916,9 @@ nextcloud_image_busybox:   "busybox:1"                  # Init container</code><
     <td>Change required in <code>versions.yml</code> (Renovate: only after approval)</td>
   </tr>
   <tr>
-    <td><code>1.30.7-alpine</code></td>
+    <td><code>1.30.8-alpine</code></td>
     <td>nginx stable branch, pinned to the exact patch so a rebuild under the same tag isn't silently skipped</td>
-    <td><code>nginx:1.30.7-alpine</code> (current)</td>
+    <td><code>nginx:1.30.8-alpine</code> (current)</td>
   </tr>
   <tr>
     <td><code>26.04.6.2.1</code></td>
@@ -1715,7 +1715,7 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
 <p style="font-size:13px;color:var(--muted)">
   The filled-in <code>&lt;env&gt;_backup.sh</code> files contain real hostnames
   and are gitignored; the repository only carries
-  <code>example_backup.sh.example</code>. After every successful run the
+  <code>example_backup.sh.example</code>. Also local only: the file <code>instances</code> next to <code>nc_rdiff.sh</code> with the instance names on one line (since 2026-11-30, before that hardcoded in the script). After every successful run the
   instance gets <code>/var/lib/nextcloud-backup/last-success</code>. Monit
   (<code>nc_backup</code>) mails when it is older than
   <code>monit_backup_max_days</code> (3; checked hourly in minutes 17–18 – a one-minute window could be missed for good by the 2-minute cycle depending on start time, fixed 2026-10-04), which catches both a failing backup
@@ -2223,7 +2223,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Logs</td>
-    <td>Loki + Grafana Alloy: systemd journal, all pod logs, <code>audit.log</code>, <code>fail2ban.log</code> and since 2026-11-24 <code>nextcloud.log</code> (label <code>job="nextcloud"</code> with <code>level</code>), 14 days, 127.0.0.1 only; searchable in Grafana (Explore, datasource Loki). Log alerts: blocked SELinux access (AVC, permissive=0), fail2ban errors, kernel OOM killer, error budget (more than 100 error/warning lines per hour from one unit or container), no logs arriving. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
+    <td>Loki + Grafana Alloy: systemd journal, all pod logs, <code>audit.log</code>, <code>fail2ban.log</code> and since 2026-11-24 <code>nextcloud.log</code> (label <code>job="nextcloud"</code> with <code>level</code>), 14 days, 127.0.0.1 only; searchable in Grafana (Explore, datasource Loki). Log alerts: blocked SELinux access (AVC, permissive=0), fail2ban errors, kernel OOM killer, error budget (more than 100 error/warning lines per hour from one unit or container), no logs arriving. Since late November 2026 the access logs of the ingress and the nginx sidecar end with timings in seconds (ingress: total time, connect to the pod, the pod's response time; sidecar: total time and the PHP-FPM part, review P1), so a slow request can be placed at ingress/TLS, sidecar or PHP. The fail2ban filters only match the start of the line and are not affected. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
     <td><code>common_loki</code></td>
   </tr>
   <tr>
