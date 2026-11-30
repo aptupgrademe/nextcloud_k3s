@@ -129,7 +129,8 @@
           ansible.builtin.command: "{{ occ }} upgrade --no-interaction"
           register: occ_upgrade
           # Only a real upgrade prints "Update successful"; a no-op run just prints
-          # a note (NC 34 no longer says "already at the latest version").
+          # a note ("No upgrade required." since NC 31; up to NC 30 it was
+          # "Nextcloud is already latest version").
           changed_when: "'Update successful' in occ_upgrade.stdout"
           failed_when: occ_upgrade.rc != 0
 
