@@ -27,10 +27,14 @@
   changed_when: false
   when: nextcloud_apps_manage | bool
 
+# The newest pod, not items[0]: right after a rollout the old pod is still
+# listed (Terminating) and came first, so the occ calls below hit a pod that
+# was gone a moment later ("pods ... not found", prod-b 2026-11-30).
 - name: Apps | Resolve the nextcloud pod name
   ansible.builtin.command: >-
     k3s kubectl get pod -n nextcloud -l app=nextcloud
-    -o jsonpath={.items[0].metadata.name}
+    --sort-by=.metadata.creationTimestamp
+    -o jsonpath={.items[-1:].metadata.name}
   register: nc_pod
   changed_when: false
   check_mode: false   # read-only query, also runs in --check
