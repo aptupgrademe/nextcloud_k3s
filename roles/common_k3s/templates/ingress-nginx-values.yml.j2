@@ -34,7 +34,13 @@ controller:
       # (fail2ban filters, visitor stats, attack-watch). Without them a
       # multipart probe like the PHP RCE of 2026-10-21 could not be told from
       # a normal POST (2026-10-22: 568 POSTs from one address, only "likely").
-      log-format: '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" "$http_x_forwarded_for" "$content_type" $request_length'
+      # Then three timings in seconds (review P1, 2026-11-27): total request
+      # time, connect time to the pod (0.000 = a reused keepalive connection)
+      # and the pod's response time. Total minus upstream = what the ingress
+      # and the client cost (TLS, reading the body, sending the answer); the
+      # sidecar log (nginx-cm.yml.j2) splits the upstream part further.
+      # "-" where nginx answered itself (redirect, rate limit, 444).
+      log-format: '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" "$http_x_forwarded_for" "$content_type" $request_length $request_time $upstream_connect_time $upstream_response_time'
 
       # --- Hide nginx version from Server header ---
       server-tokens: "false"

@@ -10,6 +10,15 @@ metadata:
   namespace: nextcloud
 data:
   default.conf: |
+    # The default "combined" format plus two timings in seconds (review P1,
+    # 2026-11-27): the whole request in this sidecar and the FPM part of it.
+    # With the ingress log (same fields at the end) a slow request can be
+    # placed: ingress/TLS, sidecar (reading the body from the ingress) or PHP.
+    # http context: conf.d/*.conf is included there by the image's nginx.conf.
+    log_format timing '$remote_addr - $remote_user [$time_local] "$request" '
+                      '$status $body_bytes_sent "$http_referer" "$http_user_agent" '
+                      '$request_time $upstream_response_time';
+
     server {
         listen 80;
         server_tokens off;
@@ -178,7 +187,7 @@ data:
             access_log off;
         }
 
-        access_log /dev/stdout;
+        access_log /dev/stdout timing;
         error_log  /dev/stderr warn;
     }
 ---
