@@ -29,7 +29,7 @@ kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metr
 
 # --- Nextcloud containers -------------------------------------------------------
 nextcloud_image_fpm:          "nextcloud:35.0.3-fpm"         # majors one at a time (35 -> 36)
-nextcloud_image_nginx:        "nginx:1.30.7-alpine"          # nginx stable branch, see notes
+nextcloud_image_nginx:        "nginx:1.30.8-alpine"          # nginx stable branch, see notes
 nextcloud_image_collabora:    "collabora/code:26.04.6.2.1"
 nextcloud_image_fpm_exporter: "hipages/php-fpm_exporter:2.2.0"
 nextcloud_image_busybox:      "busybox:1"                    # init containers, floating on purpose
@@ -37,11 +37,11 @@ nextcloud_image_busybox:      "busybox:1"                    # init containers, 
 nextcloud_redis_stream:       "7"                            # AppStream module stream (EL9 default: 6 = 6.2)
 
 # --- Host packages and binaries (outside K3s) ----------------------------------
-node_exporter_version:         "1.12.1"   # github.com/prometheus/node_exporter/releases
+node_exporter_version:         "1.13.1"   # github.com/prometheus/node_exporter/releases
 prometheus_version:            "3.16.0"   # github.com/prometheus/prometheus/releases
 mysqld_exporter_version:       "0.21.0"   # host MariaDB of the Nextcloud servers
 redis_exporter_version:        "1.97.0"   # host Valkey/Redis of the Nextcloud servers (since 2026-11-23; 1.98.0 of 2026-11-21 after two weeks)
-loki_version:                  "3.7.10"   # rpm.grafana.com (common_loki); github.com/grafana/loki/releases
+loki_version:                  "3.7.11"   # rpm.grafana.com (common_loki); github.com/grafana/loki/releases
 alloy_version:                 "1.22.0"   # rpm.grafana.com (common_loki); github.com/grafana/alloy/releases
 trivy_version:                 "0.76.2"   # github.com/aquasecurity/trivy/releases (common_trivy) - see notes
 trivy_sha256:                  "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"   # trivy_<v>_Linux-64bit.tar.gz, from trivy_<v>_checksums.txt
@@ -91,6 +91,9 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   2026-10-14 added at 3.15.15 (supports Helm v4.3).
 #
 # loki_version / alloy_version (rpm.grafana.com, common_loki)
+#   2026-11-30 loki 3.7.10 -> 3.7.11 (bug fixes: compactor FD leak, query
+#   frontend; containerd dependency security bump). update-vendor-repos had
+#   already installed it on all hosts on 2026-11-29 02:15 - the pin follows.
 #   2026-11-16 loki 3.7.9 -> 3.7.10 (x/net and x/crypto security bumps,
 #   configurable TLS curves); alloy 1.21.3 -> 1.22.0 (OTel Collector
 #   0.164.1). The 1.22 breaking changes touch loki.enrich/prometheus.enrich
@@ -108,6 +111,13 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   counters/gauges instead of untyped (dashboards use rate(), unaffected);
 #   a literal "$" in a config-file password must now be written "$$" - none
 #   of our exporter passwords contains one (checked on all three hosts).
+#
+# node_exporter_version
+#   2026-11-30 1.12.1 -> 1.13.1: new collectors tainted/resctrl (both off by
+#   default, we do not enable them); netstat now reads through the procfs
+#   parsers (other /proc reads - our own SELinux domain), cpu frequency metric
+#   reverted to the pre-1.11 behaviour. One night on test first (AVCs,
+#   semodule -DB, node_scrape_collector_success).
 #
 # trivy_version
 #   2026-11-20 0.76.1 -> 0.76.2 (released 2026-11-05, 15 days old); sha256
@@ -195,6 +205,8 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   2026-11-20 1.30.6 -> 1.30.7: security release of 2026-11-18, ten CVEs (HTTP/2
 #   flow control, HTTP/3, TLS 1.3 loop, alias+try_files ...). The sidecar only
 #   speaks plain HTTP/1.1 to the ingress, so most of them were not reachable here.
+#   2026-11-30 1.30.7 -> 1.30.8: security release of 2026-11-23 (CPU exhaustion with
+#   ssl_early_data). The sidecar has no TLS, so not reachable here; taken to stay current.
 #
 # nextcloud_image_collabora
 #   2026-11-25 26.04.6.1.1 -> 26.04.6.2.1 (patch release of 2026-11-20, signed; taken before the
