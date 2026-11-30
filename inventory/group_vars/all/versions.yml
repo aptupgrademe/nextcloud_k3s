@@ -23,7 +23,7 @@ k3s_version:                 "v1.37.2+k3s1"   # github.com/k3s-io/k3s/releases
 helm_version:                "v4.3.2"         # github.com/helm/helm/releases
 helm_diff_version:           "3.15.15"        # github.com/databus23/helm-diff/releases + checksum below
 helm_diff_sha256:            "504e99410611daa70702362e1b10dc74929df8a912cb3f6b5d21d1ee9d0cb7d9"
-ingress_nginx_chart_version: "2.9.0"          # F5 nginx-ingress chart, helm.nginx.com/stable index.yaml
+ingress_nginx_chart_version: "2.9.1"          # F5 nginx-ingress chart, helm.nginx.com/stable index.yaml
 cert_manager_chart_version:  "1.21.3"         # charts.jetstack.io index.yaml (listed there as v1.21.3)
 kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0"  # github.com/kubernetes/kube-state-metrics/releases
 
@@ -132,6 +132,10 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   release's checksums file.
 #
 # ingress_nginx_chart_version
+#   2026-11-30 2.9.0 -> 2.9.1 (controller 5.8.0 -> 5.8.1, released 2026-11-23): nginx 1.31.9 ->
+#   1.31.10 (checked with `nginx -v` in the published image), the fix for CPU exhaustion with
+#   ssl_early_data. Not reachable here (ssl_early_data is off), taken to stay current. The weekly
+#   update report did not cover the Helm chart until 2026-11-30.
 #   2026-11-20 2.8.0 -> 2.9.0 (controller 5.7.0 -> 5.8.0): security fix. The image
 #   nginx/nginx-ingress:5.8.0 bundles nginx 1.31.9 (checked with `nginx -v` in the
 #   published image) although the GitHub release notes still say "NGINX to 1.31.8" -
