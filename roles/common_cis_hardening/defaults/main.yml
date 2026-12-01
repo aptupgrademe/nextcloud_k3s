@@ -8,6 +8,34 @@
 
 aide_mail: "{{ email }}"
 
+# Nightly AIDE refresh with report (since 2026-12-01, security review M2;
+# templates/aide-nightly-update.py.j2). Reports are kept this many days in
+# /var/lib/aide/reports.
+aide_report_keep_days: 30
+# Paths (Python regex) that never go into the "unexplained" mail:
+#   /var/log/  log rotation (AIDE's LOG rule; the journal is the real log)
+#   ssh-geo.nft  the SSH country list, rebuilt weekly (common_firewall)
+aide_update_report_ignore:
+  - '^/var/log/'
+  - '^/etc/nftables/ssh-geo\.nft$'
+# Paths no package owns that a dnf run writes itself (kernel install, rpm
+# database, SELinux policy rebuild, dynamic linker cache): explained only if
+# dnf ran since the previous baseline. Measured list = the first week on the
+# test host; extend it from the kept reports, never with a whole directory
+# like /etc or /usr/bin.
+aide_update_dnf_side_effects:
+  - '^/boot/'
+  - '^/usr/lib/modules/'
+  - '^/lib/modules/'
+  - '^/usr/lib/sysimage/rpm/'
+  - '^/var/lib/rpm/'
+  - '^/etc/selinux/targeted/'
+  - '^/etc/ld\.so\.cache$'
+  - '^/usr/lib64/.*\.(cache|hwcaps)$'
+  - '^/etc/pki/ca-trust/extracted/'
+  - '^/usr/share/info/dir$'
+  - '^/usr/lib/fontconfig/cache/'
+
 # CIS: journald and rsyslog not active together (2026-11-22). true = rsyslog
 # stopped, disabled and masked, journald stops forwarding to syslog; logs are
 # only in the journal (fail2ban, Loki/Alloy and Monit already read it, nothing

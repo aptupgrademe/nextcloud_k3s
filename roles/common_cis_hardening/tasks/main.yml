@@ -166,13 +166,26 @@
 # Silent on a clean run, mails only when AIDE actually finds a difference
 # (non-zero exit) - same "OUT=$(...); [ $? -ne 0 ] && mail ..." shape already
 # used by the needs-restarting reboot-check cron jobs elsewhere on this host.
+#
+# The output is also kept in /var/lib/aide/reports/last-check.txt (since
+# 2026-12-01): the 04:00 refresh below leaves out of its mail what this check
+# already mailed.
+- name: CIS | Directory for the kept AIDE reports
+  ansible.builtin.file:
+    path: /var/lib/aide/reports
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 - name: CIS | Schedule daily AIDE integrity check
   ansible.builtin.cron:
     name: "AIDE integrity check"
     special_time: daily
     job: >-
-      OUT=$({{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1);
-      [ $? -ne 0 ] && echo "$OUT" | /usr/bin/mail -s "[$(hostname -f)] AIDE found file integrity changes" {{ aide_mail }};
+      OUT=$({{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1); rc=$?;
+      printf '%s\n' "$OUT" > /var/lib/aide/reports/last-check.txt;
+      [ $rc -ne 0 ] && echo "$OUT" | /usr/bin/mail -s "[$(hostname -f)] AIDE found file integrity changes" {{ aide_mail }};
       /usr/local/sbin/heartbeat-mark aide_check 108000
     user: root
 
@@ -190,22 +203,35 @@
 # Fixed by refreshing the baseline once more, at 04:00 - after the
 # dnf-automatic install window and the 03:30 reboot-if-needed job
 # (common_dnf_automatic) have both settled, but well before the next
-# midnight's check above. No mail here on purpose: this is routine
+# midnight's check above. Package updates themselves send no mail: routine
 # maintenance, not a finding - see the "unnecessary notifications" ask
-# that prompted this fix. Same rc-tolerant shape as common_aide_refresh
+# that prompted this fix (and below for what changed on 2026-12-01). Same rc-tolerant shape as common_aide_refresh
 # (aide --update's non-zero exit on finding+recording changes is normal,
 # not a failure). rc 1-7 = changes recorded; 14+ = AIDE error, 124 = killed
 # by timeout: then a half-written aide.db.new.gz must NOT become the
 # baseline - it is deleted instead, the missing heartbeat reports it (review R8).
+#
+# "No mail here on purpose" was the blind spot of security review M2: what
+# changed between the midnight check and 04:00 went into the baseline unseen.
+# Since 2026-12-01 the refresh is a script (templates/aide-nightly-update.py.j2):
+# same steps and return codes as the former one-liner, plus the report is
+# kept (/var/lib/aide/reports, aide_report_keep_days) and every change that
+# rpm does not explain is mailed. Package updates of dnf-automatic stay
+# silent: the files are exactly what the package installed (rpm -V).
+- name: CIS | AIDE nightly refresh script (keeps the report, mails what rpm does not explain)
+  ansible.builtin.template:
+    src: aide-nightly-update.py.j2
+    dest: /usr/local/sbin/aide-nightly-update
+    owner: root
+    group: root
+    mode: "0750"
+
 - name: CIS | Schedule nightly AIDE baseline refresh (after dnf-automatic's update window)
   ansible.builtin.cron:
     name: "AIDE baseline refresh after automatic updates"
     hour: "4"
     minute: "0"
-    job: >-
-      {{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --update --workers=$(nproc) >/dev/null 2>&1; rc=$?;
-      [ $rc -lt 8 ] && [ -f /var/lib/aide/aide.db.new.gz ] && mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz
-      && /usr/local/sbin/heartbeat-mark aide_update 108000; rm -f /var/lib/aide/aide.db.new.gz
+    job: /usr/local/sbin/aide-nightly-update
     user: root
 
 # A hand-made /etc/cron.d/aide-check from August 2026 (not in any role, not

@@ -1,0 +1,174 @@
+#!/usr/bin/python3 -I
+# Managed by Ansible (common_cis_hardening) - do not edit.
+#
+# Nightly AIDE baseline refresh (cron, 04:00) WITH a report (since 2026-12-01,
+# security review M2). Before, "aide --update" ran with its output thrown away:
+# whatever changed between the midnight check and 04:00 became the new
+# baseline without anyone seeing it - a four-hour blind spot every night.
+#
+# Now:
+#  1. aide --update, time limit {{ aide_timeout_prefix | trim or 'none' }}; rc 1-7 = differences recorded,
+#     the new database becomes the baseline (as before); rc 0 = identical;
+#     14+ or 124 (timeout) = error, the half-written database is deleted and
+#     the missing heartbeat (aide_update) reports it.
+#  2. The full report is KEPT: /var/lib/aide/reports/update-<date>.txt
+#     ({{ aide_report_keep_days }} days).
+#  3. Every added/changed/removed path is checked against rpm:
+#     explained = owned by an installed package and "rpm -V" finds nothing
+#     wrong with it (dnf-automatic installed it), or a known side effect of
+#     a dnf run in this window (aide_update_dnf_side_effects), or on the
+#     ignore list (aide_update_report_ignore). Everything else is mailed,
+#     minus what the midnight check already mailed (reports/last-check.txt).
+import datetime
+import glob
+import os
+import re
+import socket
+import subprocess
+import sys
+
+MAILTO = {{ aide_mail | to_json }}
+TIMEOUT = {{ aide_timeout_prefix | trim | to_json }}
+REPORT_DIR = "/var/lib/aide/reports"
+DB = "/var/lib/aide/aide.db.gz"
+DB_NEW = "/var/lib/aide/aide.db.new.gz"
+DNF_HISTORY = ["/var/lib/dnf/history.sqlite"]
+KEEP_DAYS = {{ aide_report_keep_days | int }}
+IGNORE = [re.compile(p) for p in {{ aide_update_report_ignore | to_json }}]
+DNF_SIDE_EFFECTS = [re.compile(p) for p in {{ aide_update_dnf_side_effects | to_json }}]
+MAX_LINES = 200
+
+SECTIONS = {"Added entries:": "added", "Removed entries:": "removed", "Changed entries:": "changed"}
+ENTRY = re.compile(r"^[a-zA-Z!][^/]*: (/.*)$")
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", **kw)
+
+
+def parse(report):
+    """{path: kind} from the summary sections of an AIDE report."""
+    paths, section = {}, None
+    for line in report.splitlines():
+        s = line.strip()
+        if s in SECTIONS:
+            section = SECTIONS[s]
+            continue
+        if s.startswith("Detailed information") or s.startswith("The attributes of the"):
+            section = None
+            continue
+        if section:
+            m = ENTRY.match(line)
+            if m:
+                paths[m.group(1)] = section
+    return paths
+
+
+def owners(paths):
+    """{path: package} for the paths an installed package owns."""
+    result = {}
+    paths = list(paths)
+    for i in range(0, len(paths), 200):
+        chunk = paths[i:i + 200]
+        out = run(["rpm", "-qf", "--qf", "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n"] + chunk).stdout.splitlines()
+        # rpm prints one line per path (several if several packages own it);
+        # "file ... is not owned by any package" for the rest. Query one by
+        # one when the counts do not line up.
+        if len(out) == len(chunk):
+            for p, line in zip(chunk, out):
+                if "not owned" not in line and "No such file" not in line:
+                    result[p] = line.strip()
+        else:
+            for p in chunk:
+                r = run(["rpm", "-qf", "--qf", "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n", p])
+                if r.returncode == 0:
+                    result[p] = r.stdout.splitlines()[0].strip()
+    return result
+
+
+def rpm_deviations(packages):
+    """Paths that "rpm -V" reports as different from the package."""
+    bad = set()
+    for pkg in sorted(set(packages)):
+        for line in run(["rpm", "-V", pkg]).stdout.splitlines():
+            i = line.find(" /")
+            if i >= 0:
+                bad.add(line[i + 1:])
+    return bad
+
+
+def main():
+    os.makedirs(REPORT_DIR, mode=0o700, exist_ok=True)
+    today = datetime.date.today().isoformat()
+    base_mtime = os.path.getmtime(DB) if os.path.exists(DB) else 0
+    dnf_ran = any(os.path.exists(h) and os.path.getmtime(h) > base_mtime for h in DNF_HISTORY)
+
+    nproc = run(["nproc"]).stdout.strip() or "1"
+    cmd = (TIMEOUT.split() if TIMEOUT else []) + ["nice", "-n", "10", "/usr/sbin/aide", "--update", "--workers=" + nproc]
+    r = run(cmd)
+    report = r.stdout + r.stderr
+
+    path = os.path.join(REPORT_DIR, "update-%s.txt" % today)
+    with open(path, "w") as f:
+        f.write("# aide --update rc=%d, dnf ran since the last baseline: %s\n" % (r.returncode, dnf_ran))
+        f.write(report)
+    os.chmod(path, 0o600)
+    cutoff = datetime.datetime.now().timestamp() - KEEP_DAYS * 86400
+    for old in glob.glob(os.path.join(REPORT_DIR, "update-*.txt")):
+        if os.path.getmtime(old) < cutoff:
+            os.remove(old)
+
+    if r.returncode < 8 and os.path.exists(DB_NEW):
+        os.replace(DB_NEW, DB)
+        subprocess.run(["/usr/local/sbin/heartbeat-mark", "aide_update", "108000"])
+    elif os.path.exists(DB_NEW):
+        os.remove(DB_NEW)
+    if not 1 <= r.returncode <= 7:
+        return 0
+
+    changes = parse(report)
+    if not changes:
+        # Differences recorded, but nothing could be parsed (new report format?):
+        # better the whole report than silence.
+        unexplained = {"(report not parsable, see the attached report)": "?"}
+    else:
+        candidates = {p: k for p, k in changes.items() if not any(x.search(p) for x in IGNORE)}
+        owned = owners(candidates)
+        deviating = rpm_deviations(owned.values())
+        unexplained = {}
+        for p, kind in candidates.items():
+            if p in owned and p not in deviating:
+                continue                      # file as the package installed it
+            if dnf_ran and p not in owned and any(x.search(p) for x in DNF_SIDE_EFFECTS):
+                continue                      # written by the update itself (kernel, rpmdb ...)
+            if kind == "removed" and dnf_ran and p not in owned:
+                continue                      # file of a package dnf removed
+            unexplained[p] = kind
+        try:
+            with open(os.path.join(REPORT_DIR, "last-check.txt")) as f:
+                already = parse(f.read())
+            unexplained = {p: k for p, k in unexplained.items() if p not in already}
+        except OSError:
+            pass
+
+    if not unexplained:
+        return 0
+    host = socket.getfqdn()
+    lines = ["  %-8s %s" % (k, p) for p, k in sorted(unexplained.items())]
+    body = ["aide --update at 04:00 took these changes into the baseline. rpm does not",
+            "explain them (no package owns the file, or rpm -V finds it different from",
+            "the package), and the midnight check had not reported them yet:", ""]
+    body += lines[:MAX_LINES]
+    if len(lines) > MAX_LINES:
+        body.append("  ... and %d more" % (len(lines) - MAX_LINES))
+    body += ["", "dnf ran since the previous baseline: %s" % ("yes" if dnf_ran else "no"),
+             "Full report on the host: %s" % path,
+             "Expected noise goes into aide_update_report_ignore / aide_update_dnf_side_effects",
+             "(common_cis_hardening defaults)."]
+    subprocess.run(["/usr/bin/mail", "-s", "[%s] AIDE: %d unexplained change(s) taken into the baseline"
+                    % (host, len(unexplained)), MAILTO], input="\n".join(body) + "\n", text=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
