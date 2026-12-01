@@ -420,6 +420,10 @@ table inet filter {
     tcp dport 587 ct state new accept  # STARTTLS
 
     # K3s pod network – kubelet liveness/readiness probes reach pods via cni0 (OUTPUT, not FORWARD)
+    # FastCGI (PHP-FPM, 9000) only for root (kubelet probes): any other host
+    # process - the hostNetwork ingress controller included - could otherwise
+    # run PHP as www-data directly, past nginx and fail2ban (review N1, 2026-12-01).
+    ip daddr {{ k3s_pod_cidr }} tcp dport 9000 meta skuid != 0 counter reject with tcp reset
     ip daddr {{ k3s_pod_cidr }} ct state new accept
 
     # K3s API server (hostNetwork pods + kubectl)
