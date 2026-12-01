@@ -143,6 +143,35 @@
           # also "All apps are up-to-date or no updates could be found", which
           # used to count as a change and restarted the pod on every run.
           changed_when: app_update.stdout_lines | select('search', ' updated$') | list | length > 0
+          when: not (nextcloud_code_readonly | default(false) | bool)
+
+        # Code mounted read-only (nextcloud_code_readonly, review H1 step 2):
+        # nextcloud-fpm cannot write apps/, so the update runs in a one-off Job
+        # with write access (roles/next_k3s_deploy/templates/
+        # nextcloud-maintenance-job.yml.j2). Its log is the occ output, so
+        # changed_when and the restart below work the same way.
+        - name: Update | Update all Nextcloud apps (Job with write access, read-only code)
+          ansible.builtin.shell: |
+            set -eo pipefail
+            k3s kubectl -n {{ nc_ns }} delete job nextcloud-maintenance --ignore-not-found --wait=true >/dev/null
+            printf '%s\n' "$JOB" | k3s kubectl apply -f - >/dev/null
+            k3s kubectl -n {{ nc_ns }} wait --for=condition=complete job/nextcloud-maintenance --timeout=900s >/dev/null \
+              || { k3s kubectl -n {{ nc_ns }} logs job/nextcloud-maintenance; exit 1; }
+            k3s kubectl -n {{ nc_ns }} logs job/nextcloud-maintenance
+          args:
+            executable: /bin/bash
+          environment:
+            JOB: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/roles/next_k3s_deploy/templates/nextcloud-maintenance-job.yml.j2') }}"
+          vars:
+            nc_maintenance_args: "app:update --all"
+          register: app_update_job
+          changed_when: app_update_job.stdout_lines | select('search', ' updated$') | list | length > 0
+          when: nextcloud_code_readonly | default(false) | bool
+
+        - name: Update | Result of the app update (either way)
+          ansible.builtin.set_fact:
+            app_update: "{{ app_update_job }}"
+          when: nextcloud_code_readonly | default(false) | bool
 
         - name: Update | Show updated apps
           ansible.builtin.debug:

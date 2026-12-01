@@ -1,0 +1,69 @@
+# One-off occ run with WRITE access to the code (nextcloud_code_readonly,
+# security review H1 step 2, prepared 2026-12-01). Started by
+# nextcloud-update.yml for "occ app:update --all": with the code mounted
+# read-only in nextcloud-fpm, an app update can no longer run there.
+# Variable: nc_maintenance_args (the occ arguments). Label app: nextcloud-cron
+# = the same NetworkPolicy as the cron pods (app store over 443, DB, Valkey).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nextcloud-maintenance
+  namespace: nextcloud
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: nextcloud-cron
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+      - name: occ
+        image: {{ nextcloud_image_fpm }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+            add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE, FOWNER]
+          seccompProfile:
+            type: RuntimeDefault
+        command: ["runuser", "-u", "www-data", "--", "php", "/var/www/html/occ"]
+        args: {{ nc_maintenance_args.split() | to_json }}
+        volumeMounts:
+        - name: nextcloud-www
+          mountPath: /var/www/html
+        - name: nextcloud-data
+          mountPath: /var/www/html/data
+        - name: custom-config
+          mountPath: /var/www/html/config/custom.config.php
+          subPath: custom.config.php
+        - name: redis-config
+          mountPath: /var/www/html/config/redis.config.php
+          subPath: redis-config-php
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: nextcloud-www
+        hostPath:
+          path: {{ nextcloud_k3s_www_dir }}
+          type: Directory
+      - name: nextcloud-data
+        hostPath:
+          path: {{ nextcloud_data_dir }}
+          type: Directory
+      - name: custom-config
+        configMap:
+          name: nextcloud-custom-config
+      - name: redis-config
+        secret:
+          secretName: nextcloud-secrets
+          items:
+          - key: redis-config-php
+            path: redis-config-php
+          defaultMode: 0444
+      - name: tmp
+        emptyDir:
+          medium: Memory
+          sizeLimit: 256Mi
