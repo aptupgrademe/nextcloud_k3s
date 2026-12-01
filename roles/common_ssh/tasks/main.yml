@@ -263,14 +263,22 @@
 # -----------------------------------------------------------------------------
 # STEP 8: SSH login alert (tripwire)
 # -----------------------------------------------------------------------------
-# A mail for every new interactive login, at most one mail per 2 minutes
-# (templates/ssh-login-alert.sh.j2 explains what counts and what does not).
+# At most one mail per 2 minutes. Two versions, chosen per host:
+#   ssh_login_alert_known_keys undefined: templates/ssh-login-alert.sh.j2,
+#     a mail for every new INTERACTIVE login (wtmp; command runs, sftp and
+#     rsync never show up).
+#   ssh_login_alert_known_keys set (host_vars, since 2026-12-01, review M1):
+#     templates/ssh-login-alert.py.j2 reads every accepted login from the
+#     journal with its key fingerprint and mails what is not on that list
+#     (or a known key outside its quiet_hours, e.g. the backup key by day).
+# The journal version stays off until the fingerprints are in the host_vars,
+# otherwise every playbook run and backup pull would send a mail.
 # A timer instead of a PAM hook on purpose: a broken PAM line can lock out
 # SSH, and SELinux would block sending mail from inside sshd. The timer runs
 # outside sshd, so the alert can never get in the way of a login.
 - name: SSH | Deploy the login alert script
   ansible.builtin.template:
-    src: ssh-login-alert.sh.j2
+    src: "{{ 'ssh-login-alert.py.j2' if ssh_login_alert_known_keys is defined else 'ssh-login-alert.sh.j2' }}"
     dest: /usr/local/sbin/ssh-login-alert
     owner: root
     group: root
@@ -318,3 +326,61 @@
     state: started
     daemon_reload: "{{ _ssh_alert_units.changed }}"
   when: not (ansible_check_mode and _ssh_alert_units.changed)
+
+
+# -----------------------------------------------------------------------------
+# STEP 9: root's authorized_keys from the inventory (prepared 2026-12-01)
+# -----------------------------------------------------------------------------
+# Review M1: no role managed /root/.ssh/authorized_keys, so a key someone
+# added there stayed for good. With ssh_root_authorized_keys in the host_vars
+# (list of complete key lines, options included) the file holds exactly these
+# lines: exclusive removes every other key. While the variable is undefined
+# NOTHING happens - the file stays as it is.
+# Lock-out risk: a list without the key Ansible itself connects with ends the
+# run on the next task and every later login. Hence the asserts, and: first
+# on the test host, with the provider console open, a second session logged
+# in, and "ssh -p <port> root@<host> true" from a new terminal afterwards.
+# auditd (common_auditd, key ssh_keys) mails every write to /root/.ssh; this
+# task writes only when the list really changes.
+- name: SSH | root authorized_keys - sanity checks before replacing the file
+  ansible.builtin.assert:
+    that:
+      - ssh_root_authorized_keys | type_debug == 'list'
+      - ssh_root_authorized_keys | length > 0
+      - ssh_root_authorized_keys | select('search', '^(\\S+ )?(ssh-ed25519|ssh-rsa|ecdsa-sha2-\\S+|sk-\\S+) AAAA') | list | length
+        == ssh_root_authorized_keys | length
+    fail_msg: >-
+      ssh_root_authorized_keys must be a non-empty list of complete public key lines
+      ("[options ]type AAAA... comment"). Nothing was changed.
+  when: ssh_root_authorized_keys is defined
+
+- name: SSH | root authorized_keys exactly as in the inventory (exclusive)
+  ansible.posix.authorized_key:
+    user: root
+    key: "{{ ssh_root_authorized_keys | join('\n') }}"
+    exclusive: true
+    manage_dir: false
+    state: present
+  when: ssh_root_authorized_keys is defined
+
+
+# -----------------------------------------------------------------------------
+# STEP 10: backup gate (prepared 2026-12-01, NOT active by default)
+# -----------------------------------------------------------------------------
+# Review M1/M7: the backup machines log in as root with an unrestricted key -
+# whoever takes over a backup machine is root on every host. The gate
+# (templates/backup-gate.j2) is the forced command for that key: it allows
+# only what nc_backup_lib.sh does (read-only rsync of the listed paths, the
+# database dump, the success stamp, "true") and logs and refuses the rest.
+# Installed only with ssh_backup_gate_enabled: true. It becomes effective
+# only through the key line in ssh_root_authorized_keys, e.g.
+#   restrict,from="<backup address>",command="/usr/local/sbin/backup-gate" ssh-ed25519 AAAA... backup
+# Test with a backup machine before production (docs: "Backup key gate").
+- name: SSH | Backup gate (forced command for the backup key)
+  ansible.builtin.template:
+    src: backup-gate.j2
+    dest: /usr/local/sbin/backup-gate
+    owner: root
+    group: root
+    mode: "0750"
+  when: ssh_backup_gate_enabled | bool

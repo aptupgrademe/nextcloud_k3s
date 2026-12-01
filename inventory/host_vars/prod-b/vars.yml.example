@@ -87,3 +87,20 @@ nextcloud_fpm_mem_limit: "5Gi"     # default 4Gi
 nextcloud_fpm_cpu_limit: "2000m"   # default 1500m
 collabora_mem_limit:     "4Gi"     # default 3Gi; room for 6 warm children + editors
 collabora_num_prealloc:   6         # default 4; fewer cold starts ("office failed to load")
+
+# --- SSH: login alert, root keys, backup gate (common_ssh, prepared 2026-12-01) ---
+# All three stay OFF while these lines are commented out. Order of switching on:
+# 1. Allowlist for the journal-based login alert (fingerprints, no secrets):
+#      ssh-keygen -lf ~/.ssh/<key>.pub   -> "256 SHA256:... comment (ED25519)"
+#    quiet_hours (host's local time): outside this window a login with that key
+#    is mailed, too - for the backup key the window of the backup runs.
+# ssh_login_alert_known_keys:
+#   - { name: "admin laptop", fingerprint: "SHA256:CHANGE_ME" }
+#   - { name: "backup machine", fingerprint: "SHA256:CHANGE_ME", quiet_hours: "00:30-06:00" }
+# 2. root's authorized_keys, EXCLUSIVE: every key not listed here is removed.
+#    Must contain the key Ansible connects with. Test host first, console open.
+# ssh_root_authorized_keys:
+#   - "ssh-ed25519 AAAA_CHANGE_ME admin-laptop"
+#   - 'restrict,from="CHANGE_ME_BACKUP_ADDRESS",command="/usr/local/sbin/backup-gate" ssh-ed25519 AAAA_CHANGE_ME backup'
+# 3. Backup gate (forced command of the backup key above; test with the backup machine):
+# ssh_backup_gate_enabled: true

@@ -1,0 +1,120 @@
+#!/usr/bin/python3 -I
+# Managed by Ansible (role common_ssh) - do not edit.
+#
+# SSH login alert from the journal (since 2026-12-01, security review M1).
+# Started every 2 minutes by ssh-login-alert.timer, like the former wtmp
+# version. Difference: wtmp only knows sessions with a terminal, so command
+# runs (ssh host 'bash -s' < script), sftp and rsync never showed up - and an
+# intruder using them stayed invisible. sshd logs EVERY accepted login with
+# the key fingerprint ("Accepted publickey for root from <ip> port <p> ssh2:
+# ED25519 SHA256:..."). Every login is checked against the allowlist from the
+# inventory (ssh_login_alert_known_keys, host_vars):
+#   - key not on the list, or no key at all (password)  -> mail
+#   - key on the list with quiet_hours, login outside    -> mail
+#   - key on the list, no quiet_hours or inside them    -> silent
+# All logins of one run that need a mail go out as ONE mail.
+import datetime
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+
+MAILTO = {{ email | to_json }}
+KNOWN = json.loads({{ (ssh_login_alert_known_keys | default([])) | to_json | to_json }})
+STATE_DIR = "/var/lib/ssh-login-alert"
+STATE = os.path.join(STATE_DIR, "journal-position")
+MAX_LINES = 100
+
+ACCEPTED = re.compile(
+    r"^Accepted (?P<method>\S+) for (?P<user>\S+) from (?P<ip>\S+) port (?P<port>\d+) [^\s:]+"
+    r"(?:: (?P<keytype>\S+) (?P<fp>SHA256:\S+))?")
+
+
+def minutes(hhmm):
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def in_window(window, when):
+    """quiet_hours "HH:MM-HH:MM" (local time of the host); may wrap midnight."""
+    start, end = (minutes(x) for x in window.split("-"))
+    now = when.hour * 60 + when.minute
+    return start <= now < end if start <= end else (now >= start or now < end)
+
+
+def message(entry):
+    msg = entry.get("MESSAGE", "")
+    if isinstance(msg, list):          # non-UTF-8 message: journalctl gives bytes
+        msg = bytes(msg).decode("utf-8", "replace")
+    return msg
+
+
+def journal(position):
+    cmd = ["journalctl", "--no-pager", "-o", "json", "-u", "sshd.service"]
+    if position.startswith("cursor:"):
+        cmd += ["--after-cursor", position[len("cursor:"):]]
+    else:
+        cmd += ["--since", "@" + position[len("since:"):]]
+    out = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+def main():
+    os.makedirs(STATE_DIR, mode=0o700, exist_ok=True)
+    if not os.path.exists(STATE):
+        # First run: start now, do not mail the whole history.
+        with open(STATE, "w") as f:
+            f.write("since:%d\n" % int(datetime.datetime.now().timestamp()))
+        return 0
+    with open(STATE) as f:
+        position = f.read().strip()
+
+    entries = journal(position)
+    if not entries:
+        return 0
+
+    alerts = []
+    for e in entries:
+        m = ACCEPTED.match(message(e))
+        if not m:
+            continue
+        when = datetime.datetime.fromtimestamp(int(e["__REALTIME_TIMESTAMP"]) / 1e6).astimezone()
+        fp = m.group("fp")
+        key = next((k for k in KNOWN if fp and k.get("fingerprint") == fp), None)
+        if key is None:
+            reason = "UNKNOWN KEY" if fp else "no key (%s)" % m.group("method")
+        elif key.get("quiet_hours") and not in_window(key["quiet_hours"], when):
+            reason = "known key '%s' outside %s" % (key.get("name", "?"), key["quiet_hours"])
+        else:
+            continue
+        alerts.append("  %s  %-8s from %-39s %s  %s" % (
+            when.isoformat(timespec="seconds"), m.group("user"), m.group("ip"),
+            fp or "-", reason))
+
+    if alerts:
+        host = socket.getfqdn()
+        shown = alerts[:MAX_LINES]
+        body = ["SSH login(s) on %s that are not on the allowlist" % host,
+                "(ssh_login_alert_known_keys in the host_vars) or outside their hours:", ""]
+        body += shown
+        if len(alerts) > len(shown):
+            body.append("  ... and %d more" % (len(alerts) - len(shown)))
+        body += ["", "If none of these were you: journalctl -u sshd --since -1h | grep Accepted",
+                 "and check /root/.ssh/authorized_keys."]
+        r = subprocess.run(["/usr/bin/mail", "-s", "[%s] SSH login: %d not on the allowlist" % (host, len(alerts)),
+                            MAILTO], input="\n".join(body) + "\n", text=True)
+        if r.returncode != 0:
+            return 1    # position not advanced: retried on the next run
+
+    # Only after the mail went out: a failed send is retried on the next run.
+    tmp = STATE + ".new"
+    with open(tmp, "w") as f:
+        f.write("cursor:%s\n" % entries[-1]["__CURSOR"])
+    os.replace(tmp, STATE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

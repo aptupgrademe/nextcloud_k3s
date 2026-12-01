@@ -32,3 +32,14 @@ ssh_macs:
   - hmac-sha2-512-etm@openssh.com
   - hmac-sha2-256-etm@openssh.com
   - umac-128-etm@openssh.com
+
+# --- Login alert, root keys, backup gate (since 2026-12-01, review M1) ---
+# All three are prepared and stay inactive until set in the host_vars; the
+# structure is in inventory/host_vars/*/vars.yml.example.
+# ssh_login_alert_known_keys: list of {name, fingerprint, quiet_hours (opt.)}
+#   -> journal-based login alert (templates/ssh-login-alert.py.j2).
+# ssh_root_authorized_keys: list of complete key lines -> exclusive file.
+# Backup gate: installed only when true; paths and database it allows.
+ssh_backup_gate_enabled: false
+ssh_backup_gate_paths: ["{{ nextcloud_k3s_www_dir | default('/srv/nextcloud-www') }}", "{{ nextcloud_data_dir | default('/data') }}"]
+ssh_backup_gate_databases: ["{{ nextcloud_db | default('nextcloud') }}"]

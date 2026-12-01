@@ -1,0 +1,84 @@
+#!/bin/bash
+# Managed by Ansible (role common_ssh, ssh_backup_gate_enabled) - do not edit.
+#
+# Backup gate (prepared 2026-12-01, security review M1/M7): forced command of
+# the backup key in /root/.ssh/authorized_keys, e.g.
+#   restrict,from="<backup address>",command="/usr/local/sbin/backup-gate" ssh-ed25519 AAAA... backup
+# sshd runs this script instead of whatever the client asked for; the
+# request is in SSH_ORIGINAL_COMMAND. Allowed is exactly what
+# scripts/nextcloud-backup/nc_backup_lib.sh sends:
+#   true                                   (wait-for-SSH loop)
+#   rsync --server --sender ... . <path>/  (read-only copy, listed paths only)
+#   $(command -v mariadb-dump || ...) ... <db> | gzip   (listed databases only)
+#   mkdir -p /var/lib/nextcloud-backup && date ... > .../last-success
+# Everything else is refused and logged (journalctl -t backup-gate). The
+# dump and the stamp are NOT passed to a shell: the gate runs its own fixed
+# command lines. When nc_backup_lib.sh changes, this file must change too.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+PATHS=({% for p in ssh_backup_gate_paths %}"{{ p | regex_replace('/+$', '') }}" {% endfor %})
+DBS=({% for d in ssh_backup_gate_databases %}"{{ d }}" {% endfor %})
+
+{% raw %}
+cmd=${SSH_ORIGINAL_COMMAND-}
+deny() {
+    logger -t backup-gate -p authpriv.warning "refused (${1}): ${cmd:0:400}"
+    echo "backup-gate: refused" >&2
+    exit 1
+}
+allow() { logger -t backup-gate -p authpriv.info "allowed: $1"; }
+
+# --- fixed commands ---------------------------------------------------------
+if [ "$cmd" = "true" ]; then
+    exit 0
+fi
+if [ "$cmd" = "mkdir -p /var/lib/nextcloud-backup && date '+%F %T' > /var/lib/nextcloud-backup/last-success" ]; then
+    allow "success stamp"
+    mkdir -p /var/lib/nextcloud-backup && date '+%F %T' > /var/lib/nextcloud-backup/last-success
+    exit $?
+fi
+
+# --- database dump ----------------------------------------------------------
+dump_re='^[$][(]command -v mariadb-dump [|][|] command -v mysqldump[)] --single-transaction --quick --routines --events --default-character-set=utf8mb4 ([A-Za-z0-9_]+) [|] gzip$'
+if [[ $cmd =~ $dump_re ]]; then
+    db=${BASH_REMATCH[1]}
+    for d in "${DBS[@]}"; do
+        if [ "$d" = "$db" ]; then
+            allow "dump $db"
+            set -o pipefail
+            dump=$(command -v mariadb-dump || command -v mysqldump) || deny "no dump tool"
+            "$dump" --single-transaction --quick --routines --events --default-character-set=utf8mb4 "$db" | gzip
+            exit $?
+        fi
+    done
+    deny "database not allowed"
+fi
+
+# --- rsync, sender side only (the backup machine pulls) ---------------------
+# read -a splits on blanks and does not expand globs or variables.
+read -r -a argv <<< "$cmd"
+n=${#argv[@]}
+[ "$n" -ge 5 ] || deny "not an rsync sender"
+[ "${argv[0]}" = rsync ] && [ "${argv[1]}" = --server ] && [ "${argv[2]}" = --sender ] || deny "not an rsync sender"
+[ "${argv[n-2]}" = . ] || deny "unexpected rsync arguments"
+for ((i = 3; i < n - 2; i++)); do
+    case "${argv[i]}" in
+        # Long options the client may forward; anything else (--remove-source-files,
+        # --files-from, --rsync-path ...) is refused. Extend after a refused test run.
+        --numeric-ids|--delete|--delete-delay|--delete-during|--partial|--ignore-errors) ;;
+        # The short option cluster rsync builds itself, e.g. -logDtpre.iLsfxCIvu
+        -*) [[ ${argv[i]} =~ ^-[A-Za-z]+(\.[A-Za-z]*)?$ ]] || deny "unexpected rsync option" ;;
+        *) deny "unexpected rsync argument" ;;
+    esac
+done
+target=${argv[n-1]}
+target=${target%/}
+for p in "${PATHS[@]}"; do
+    if [ "$target" = "$p" ]; then
+        allow "rsync $target"
+        exec "${argv[@]}"
+    fi
+done
+deny "path not allowed"
+{% endraw %}
