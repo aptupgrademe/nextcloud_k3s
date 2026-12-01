@@ -324,9 +324,10 @@
   ansible.builtin.get_url:
     url: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version }}/k3s"
     dest: /usr/local/bin/k3s
-    # Checked against the release's published sha256 list (review R5,
-    # 2026-11-23): a corrupt or swapped download fails here instead of running.
-    checksum: "sha256:https://github.com/k3s-io/k3s/releases/download/{{ k3s_version }}/sha256sum-amd64.txt"
+    # Pinned SHA-256 since 2026-12-01 (review N1; versions.yml): the release's
+    # own sha256 list came from the same place as the file, so it caught
+    # transfer errors but not a swapped release.
+    checksum: "sha256:{{ k3s_sha256 }}"
     # force: without it get_url skips the download whenever the destination
     # already exists - an upgrade then silently did nothing (found
     # 2026-10-19: the drift check listed no K3s change for v1.37.1). The
@@ -359,6 +360,8 @@
     url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
     dest: /tmp/k3s-install.sh
     mode: "0755"
+    # Runs as root on a new host - pinned like the binary (review N1, 2026-12-01).
+    checksum: "sha256:{{ k3s_install_sh_sha256 }}"
   register: k3s_script
   until: k3s_script is succeeded
   retries: 3

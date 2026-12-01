@@ -128,6 +128,14 @@
         "K3s: Kubernetes minor upgrade, one minor at a time.",
       ],
     },
+    // Downloads pinned with a SHA-256 next to the version (review N1, 2026-12-01).
+    {
+      matchPackageNames: ["prometheus/prometheus", "prometheus/node_exporter", "prometheus/mysqld_exporter",
+                          "oliver006/redis_exporter", "k3s-io/k3s", "helm/helm"],
+      prBodyNotes: [
+        "**Also update the matching `*_sha256` in versions.yml** (from the release's sha256 list; for K3s also `k3s_install_sh_sha256`) - otherwise the download fails its checksum.",
+      ],
+    },
     // Host binary and sidecar image of mysqld_exporter move together.
     {
       matchPackageNames: ["prometheus/mysqld_exporter", "prom/mysqld-exporter"],

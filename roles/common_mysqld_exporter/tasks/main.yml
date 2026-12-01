@@ -58,9 +58,10 @@
           mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64.tar.gz"
     dest: "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
     mode: "0644"
-    # Checked against the release's published sha256 list (review R5,
-    # 2026-11-23): a corrupt or swapped download fails here instead of running.
-    checksum: "sha256:https://github.com/prometheus/mysqld_exporter/releases/download/v{{ mysqld_exporter_version }}/sha256sums.txt"
+    # Pinned SHA-256 since 2026-12-01 (review N1; versions.yml): the release's
+    # own sha256 list came from the same place as the file, so it caught
+    # transfer errors but not a swapped release.
+    checksum: "sha256:{{ mysqld_exporter_sha256 }}"
 
 - name: mysqld_exporter | Extract archive
   when:
