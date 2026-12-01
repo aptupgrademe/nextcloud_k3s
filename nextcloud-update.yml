@@ -270,6 +270,72 @@
               docs/nextcloud-operations.html, Backup & Restore).
 
     # -------------------------------------------------------------------------
+    # 5. PHP entry points (owner decision 2026-12-01, point 28)
+    # -------------------------------------------------------------------------
+    # The nginx sidecar runs only Nextcloud's entry points as PHP; every other
+    # .php path goes to index.php (rewrite allowlist in
+    # roles/next_k3s_deploy/templates/nginx-cm.yml.j2, review H4). A new
+    # Nextcloud version may add an entry point - the allowlist must then grow,
+    # or that part of Nextcloud answers 404. Two checks after every update:
+    #  a) the entry points this setup uses answer as expected, and a non-entry
+    #     .php path does NOT run (404 from the router);
+    #  b) the list in Nextcloud's admin manual (nginx example) is compared with
+    #     ours. Only a warning: the manual may lag or lead the release; the
+    #     web updater (updater/) is left out here on purpose.
+    # Neither fails the run - the update itself is done; the summary says what
+    # to look at.
+    - name: Update | PHP entry points answer as expected (nginx rewrite allowlist)
+      ansible.builtin.uri:
+        url: "https://{{ nextcloud_hostname }}{{ item.path }}"
+        method: GET
+        headers:
+          OCS-APIRequest: "true"
+        follow_redirects: none
+        status_code: "{{ item.status }}"
+      loop:
+        - { path: /status.php, status: [200] }
+        - { path: /index.php/login, status: [200] }
+        - { path: /remote.php/dav/, status: [401] }
+        - { path: "/ocs/v2.php/cloud/capabilities?format=json", status: [200] }
+        - { path: /apps/dav/appinfo/v1/webdav.php, status: [404] }   # not an entry point: must NOT run
+      loop_control:
+        label: "{{ item.path }} -> {{ item.status | join('/') }}"
+      register: nc_entry_probe
+      failed_when: false
+      check_mode: false   # read-only GET requests, also run in --check
+
+    - name: Update | Nextcloud's nginx example from the admin manual (controller)
+      ansible.builtin.uri:
+        url: https://docs.nextcloud.com/server/latest/admin_manual/installation/nginx.html
+        return_content: true
+      register: nc_nginx_manual
+      delegate_to: localhost
+      run_once: true
+      failed_when: false
+      check_mode: false
+
+    - name: Update | Compare the PHP entry point list with the admin manual
+      ansible.builtin.set_fact:
+        nc_entry_ours: >-
+          {{ (lookup('ansible.builtin.file', playbook_dir ~ '/roles/next_k3s_deploy/templates/nginx-cm.yml.j2')
+              | regex_findall('rewrite \^/\(\?!(.*?)\) /index\.php') + [''])[0].split('|') }}
+        nc_entry_upstream: >-
+          {{ ((nc_nginx_manual.content | default('') | regex_replace('<[^>]+>', ''))
+              | regex_findall('rewrite \^/\(\?!(.*?)\) /index\.php') + [''])[0].split('|') }}
+      check_mode: false
+
+    - name: Update | PHP entry points - result
+      ansible.builtin.debug:
+        msg:
+          - "Probes not as expected: {% for r in nc_entry_probe.results if r.status | default(-1) not in r.item.status %}{{ r.item.path }}
+             ({{ r.status | default('no answer') }}) {% else %}none{% endfor %}"
+          - "In the admin manual but not in nginx-cm.yml.j2 (updater/ is left out on purpose):
+             {{ (nc_entry_upstream | difference(nc_entry_ours) | reject('equalto', 'updater\\/.+') | select | list) or 'none' }}"
+          - "In nginx-cm.yml.j2 but no longer in the admin manual:
+             {{ ((nc_entry_ours | difference(nc_entry_upstream) | list) or 'none') if (nc_entry_upstream | select | list) else 'manual not readable' }}"
+          - "Anything but none: update the rewrite in nginx-cm.yml.j2 (docs: Security, PHP entry points)."
+
+    # -------------------------------------------------------------------------
     # Final status output
     # -------------------------------------------------------------------------
     - name: Update | Show pod status
