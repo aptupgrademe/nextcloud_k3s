@@ -81,16 +81,17 @@ nextcloud_fpm_max_spare:    16
 nextcloud_fpm_mem_limit:    "6Gi"
 nextcloud_fpm_cpu_limit:    "3000m"
 
-# K3s container requests/limits (defaults in group_vars/all/main.yml reproduce the
-# previous hardcoded values). This host is roomy enough to keep the defaults, so
-# they are left commented; uncomment and adjust to override:
+# K3s container requests/limits (defaults in group_vars/all/main.yml). The
+# Nextcloud limits are set with the FPM pool above; its requests keep the
+# defaults, uncomment to override:
 # nextcloud_fpm_mem_request: "512Mi"
 # nextcloud_fpm_cpu_request: "250m"
-# nextcloud_fpm_mem_limit:   "4Gi"
-# nextcloud_fpm_cpu_limit:   "1500m"
-# collabora_mem_request:    "1Gi"
-# collabora_cpu_request:    "500m"
-# collabora_mem_limit:      "3Gi"    # ~12 concurrent Collabora editors
-# collabora_cpu_limit:      "2000m"
-# collabora_num_prealloc:    4
-# collabora_max_concurrency: 4
+
+# Collabora for busy office sessions (defaults: 4 warm children, 4 threads per document,
+# 1Gi request, 3Gi / 2000m limits). More warm children mean fewer cold starts
+# ("office failed to load"); each one needs memory, so the limit rises with them.
+collabora_num_prealloc:    10
+collabora_max_concurrency: 6
+collabora_mem_request:    "2Gi"
+collabora_mem_limit:      "8Gi"
+collabora_cpu_limit:      "6000m"   # 6 of the 8 cores
