@@ -32,7 +32,9 @@ nextcloud_image_fpm:          "nextcloud:35.0.3-fpm"         # majors one at a t
 nextcloud_image_nginx:        "nginx:1.30.8-alpine"          # nginx stable branch, see notes
 nextcloud_image_collabora:    "collabora/code:26.04.6.2.1"
 nextcloud_image_fpm_exporter: "hipages/php-fpm_exporter:2.2.0"
-nextcloud_image_busybox:      "busybox:1"                    # init containers, floating on purpose
+# busybox (init containers): tag + digest since 2026-12-01 (review N5); was the
+# floating "busybox:1", which pointed to this same image then. Renovate updates both.
+nextcloud_image_busybox:      "busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
 
 nextcloud_redis_stream:       "7"                            # AppStream module stream (EL9 default: 6 = 6.2)
 

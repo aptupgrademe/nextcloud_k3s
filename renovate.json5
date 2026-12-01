@@ -20,7 +20,8 @@
       customType: "regex",
       description: "Container images in group_vars",
       managerFilePatterns: ["/^inventory/group_vars/all/versions\\.yml$/"],
-      matchStrings: ['\\n[a-z_]+_image_[a-z_]+:\\s+"(?<depName>[^":]+):(?<currentValue>[^"]+)"'],
+      // Optional @sha256 digest (busybox since 2026-12-01): Renovate updates both.
+      matchStrings: ['\\n[a-z_]+_image_[a-z_]+:\\s+"(?<depName>[^":]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"'],
       datasourceTemplate: "docker",
     },
     // K3s: v1.36.5+k3s1
@@ -100,11 +101,13 @@
       matchPackageNames: ["nginx"],
       allowedVersions: "/^\\d+\\.\\d*[02468]\\.\\d+-alpine$/",
     },
-    // Floating tag on purpose (busybox:1 for init containers).
+    // busybox (init containers): pinned to tag + digest since 2026-12-01
+    // (review N5), was the floating busybox:1. Plain version updates, the
+    // musl/glibc/uclibc variants are other images.
     {
       matchDatasources: ["docker"],
       matchPackageNames: ["busybox"],
-      enabled: false,
+      allowedVersions: "/^\\d+\\.\\d+\\.\\d+$/",
     },
     // helm-diff is pinned together with its SHA-256 (helm_diff_sha256).
     {
