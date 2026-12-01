@@ -300,12 +300,14 @@
     - { key: "Compress", value: "yes" }
     # Cap disk usage - persistent storage with no cap risks filling the disk.
     - { key: "SystemMaxUse", value: "500M" }
+    # Cap the age too (cis_journald_max_retention, defaults/main.yml).
+    - { key: "MaxRetentionSec", value: "{{ cis_journald_max_retention }}" }
   when: not (os_is_el10 | bool)
   notify: restart journald
 
 # EL10 (systemd 257) ships no /etc/systemd/journald.conf any more, only the
 # defaults in /usr/lib/systemd/journald.conf (found 2026-11-21). The same
-# three settings go into a drop-in there; EL9 keeps the edited file above.
+# four settings go into a drop-in there; EL9 keeps the edited file above.
 - name: CIS | Ensure /etc/systemd/journald.conf.d exists (EL10 or journald only)
   ansible.builtin.file:
     path: /etc/systemd/journald.conf.d
@@ -327,6 +329,7 @@
       Storage=persistent
       Compress=yes
       SystemMaxUse=500M
+      MaxRetentionSec={{ cis_journald_max_retention }}
   when: os_is_el10 | bool
   notify: restart journald
 

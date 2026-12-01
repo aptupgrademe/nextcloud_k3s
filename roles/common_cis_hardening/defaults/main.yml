@@ -13,5 +13,14 @@ aide_mail: "{{ email }}"
 # only in the journal (fail2ban, Loki/Alloy and Monit already read it, nothing
 # in this repo reads /var/log/messages or /var/log/secure). Proven on the test
 # host for a night with all night jobs, default for all hosts since 2026-11-23.
-# The persistent journal (500M) reaches back about 19 days.
+# The persistent journal (500M) reached back about 19 days.
 cis_journald_only: true
+
+# Upper age limit of the journal (journald MaxRetentionSec, owner decision
+# 2026-12-01). The journal holds SSH login attempts and the rate-limited
+# firewall drop messages, each with the remote IP address; until now it was
+# only capped by size (500M, about 19 days), now also by time. 15 days is one
+# day more than Loki keeps its copy (14 days), so a log alert can still be
+# followed back into the journal. journald deletes whole archived journal
+# files only, so the oldest entry can be a little older than this.
+cis_journald_max_retention: 15day
