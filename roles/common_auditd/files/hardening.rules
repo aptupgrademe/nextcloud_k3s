@@ -52,6 +52,17 @@
 -w /var/lib/rancher/k3s/server/token       -p wa -k k3s_token
 -w /var/lib/rancher/k3s/server/tls/        -p wa -k k3s_tls
 
+# --- SSH keys of root and systemd units (since 2026-12-01, review M1) ---
+# Only root may log in (common_ssh). A key added to its authorized_keys is a
+# permanent back door that no other check saw. ssh_keys is mailed by
+# auditd-notify; Ansible writes the file only when the managed key list
+# (ssh_root_authorized_keys, common_ssh) really changes, so a mail is either
+# such a change or someone else. systemd_units is logged only: playbook runs
+# write unit files and drop-ins, the noise has to be measured first
+# (ausearch -k systemd_units).
+-w /root/.ssh/                             -p wa -k ssh_keys
+-w /etc/systemd/system/                    -p wa -k systemd_units
+
 # --- Make the configuration immutable (requires reboot to change rules) ---
 # Uncomment to lock audit configuration after applying:
 # -e 2

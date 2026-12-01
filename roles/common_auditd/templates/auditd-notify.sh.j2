@@ -28,7 +28,9 @@ command -v ausearch >/dev/null || { echo "auditd-notify: ausearch not found" >&2
 # High-signal keys only. k3s_manifests is the important one: k3s auto-deploys
 # anything written into its manifests dir, so a change there = potential
 # cluster backdoor, and this repo never writes it (it uses `kubectl apply`).
-KEYS="k3s_manifests k3s_token k3s_tls identity"
+# ssh_keys (since 2026-12-01): writes in /root/.ssh - a new authorized key is
+# the quietest way to stay on the host (review M1).
+KEYS="k3s_manifests k3s_token k3s_tls identity ssh_keys"
 
 STATE_DIR="/var/lib/auditd-notify"
 MAILTO="{{ email }}"
