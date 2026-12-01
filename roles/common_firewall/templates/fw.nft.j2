@@ -134,8 +134,14 @@ table inet filter {
     ip  saddr @f2b_{{ short }}4 drop
     ip6 saddr @f2b_{{ short }}6 drop
 {% endfor %}
-    ip  saddr @scanban4 drop
-    ip6 saddr @scanban6 drop
+    # scanbanN only for connections the other side opened ("ct direction
+    # original"): its entries come from SYNs, and SYNs can be spoofed. Found
+    # 2026-12-01 (review): spoofing the resolver's or mail relay's address
+    # would otherwise cut DNS or alert mail for an hour, again and again.
+    # Replies to our own connections pass; a real scanner's connections
+    # still die at the next packet.
+    ip  saddr @scanban4 ct direction original drop
+    ip6 saddr @scanban6 ct direction original drop
 
     # Established / related connections
     ct state established,related accept
@@ -336,8 +342,8 @@ table inet filter {
     ip  saddr @f2b_{{ short }}4 drop
     ip6 saddr @f2b_{{ short }}6 drop
 {% endfor %}
-    ip  saddr @scanban4 drop
-    ip6 saddr @scanban6 drop
+    ip  saddr @scanban4 ct direction original drop
+    ip6 saddr @scanban6 ct direction original drop
 
     # No pod reaches link-local addresses, above all the provider's metadata
     # service 169.254.169.254 (cloud-init user data, SSH keys, network

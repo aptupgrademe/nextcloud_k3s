@@ -2663,7 +2663,8 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
         dynamic sets). Only packets that are about to be dropped anyway reach
         that rule, i.e. closed ports. A source above the threshold lands in
         <code>scanban4</code>/<code>scanban6</code> and is dropped on
-        <em>all</em> ports for 1 h. The threshold and exceptions are documented
+        <em>all</em> ports for 1 h (only connections it opens: SYNs can be spoofed,
+        so replies to the host's own connections still pass). The threshold and exceptions are documented
         in the template. Heavily distributed, slow scans stay below it by design.</td>
   </tr>
   <tr>

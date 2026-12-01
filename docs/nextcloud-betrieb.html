@@ -2689,7 +2689,8 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
         dynamische Sets). Dort kommen nur Pakete an, die ohnehin verworfen würden,
         also solche an geschlossene Ports. Eine Quelle über der Schwelle landet in
         <code>scanban4</code>/<code>scanban6</code> und wird 1 h auf <em>allen</em>
-        Ports verworfen. Schwelle und Ausnahmen stehen im Template. Stark verteilte,
+        Ports verworfen (nur Verbindungen, die sie selbst aufbaut: SYNs lassen sich fälschen,
+        Antworten auf eigene Verbindungen des Hosts kommen also weiter an). Schwelle und Ausnahmen stehen im Template. Stark verteilte,
         langsame Scans bleiben bewusst darunter.</td>
   </tr>
   <tr>
