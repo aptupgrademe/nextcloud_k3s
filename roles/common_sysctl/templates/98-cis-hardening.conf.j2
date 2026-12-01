@@ -82,6 +82,18 @@ fs.suid_dumpable = 0
 # help an attacker; unprivileged users (and processes in pods) cannot read it.
 kernel.dmesg_restrict = 1
 
+# --- Kernel attack surface for unprivileged code (since 2026-12-01, review N7) ---
+# Until now these were only the distribution's defaults, nothing here pinned
+# them. Local kernel exploits from a pod or a hijacked service often start
+# with unprivileged eBPF, leaked kernel pointers or perf events.
+#   unprivileged_bpf_disabled = 2  no bpf() without CAP_BPF/CAP_SYS_ADMIN (root may switch it back)
+#   kptr_restrict = 2              kernel addresses hidden in /proc (kallsyms ...) even from root
+#   perf_event_paranoid = 2        no kernel profiling for unprivileged users
+# user.max_user_namespaces stays untouched: K3s and Collabora need namespaces.
+kernel.unprivileged_bpf_disabled = 2
+kernel.kptr_restrict = 2
+kernel.perf_event_paranoid = 2
+
 # --- RFC 1337: ignore RST for sockets in TIME-WAIT ---
 # Prevents "TIME-WAIT assassination", where a forged RST closes a waiting
 # connection early and a delayed old segment is accepted by a new one.
