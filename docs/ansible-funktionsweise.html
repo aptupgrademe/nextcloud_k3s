@@ -439,7 +439,7 @@ geänderten Dateien.</p>
 <span class="c-pod">block:</span>
    Images der Deployments neu ziehen, Digest mit den laufenden Pods vergleichen
    nur Deployments mit neu gebautem Image neu starten         (Rolle common_image_refresh)
-   occ upgrade, occ app:update --all, zweiter Neustart für OPcache
+   occ upgrade, occ app:update --all; zweiter Neustart für OPcache nur, wenn eines von beiden etwas geändert hat
    Nachprüfung (kein Wartungsmodus, kein ausstehendes DB-Upgrade)
    Images entfernen, die kein Container mehr nutzt          (common_image_refresh, tasks/prune.yml)
 <span class="c-storage">rescue:</span>

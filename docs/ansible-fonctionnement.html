@@ -441,7 +441,7 @@ fichiers modifiés.</p>
 <span class="c-pod">block:</span>
    tirer de nouveau les images des Deployments, comparer les digests avec les pods en cours
    ne redémarrer que les Deployments à image reconstruite    (rôle common_image_refresh)
-   occ upgrade, occ app:update --all, second redémarrage pour OPcache
+   occ upgrade, occ app:update --all&nbsp;; second redémarrage pour OPcache seulement si l'un des deux a changé quelque chose
    contrôle final (pas de mode maintenance, pas de mise à niveau de base en attente)
    supprimer les images qu'aucun conteneur n'utilise plus   (common_image_refresh, tasks/prune.yml)
 <span class="c-storage">rescue:</span>

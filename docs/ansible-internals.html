@@ -438,7 +438,7 @@ separate roles carry their own name as tag too: <code>common_clamav</code> and <
 <span class="c-pod">block:</span>
    pull the Deployments' images again, compare digests with the running pods
    restart only Deployments with a rebuilt image             (role common_image_refresh)
-   occ upgrade, occ app:update --all, second restart for OPcache
+   occ upgrade, occ app:update --all; second restart for OPcache only if one of the two changed something
    post-check (no maintenance mode, no pending DB upgrade)
    remove images no container uses any more                 (common_image_refresh, tasks/prune.yml)
 <span class="c-storage">rescue:</span>
