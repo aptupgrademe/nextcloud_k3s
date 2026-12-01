@@ -41,7 +41,13 @@ set alert {{ monit_mail }}
 # process - the hostNetwork ingress controller included - could switch
 # every check off ("unmonitor"). The CLI (monit status/validate/summary)
 # reads this line and talks to the socket by itself (Monit 5.27 and later).
+# Monit 6 does not start its httpd at all without an allow rule ("Monit
+# httpd not started since no connections are allowed", test host
+# 2026-12-01) - then the socket is missing and the CLI fails. On a unix
+# socket "allow localhost" only satisfies that check; access is limited by
+# the socket mode 0600 (root), no TCP port is opened.
 set httpd unixsocket {{ monit_httpd_socket }} permission 0600
+    allow localhost
 
 # --- Per-check definitions ---
 include /etc/monit.d/*.conf
