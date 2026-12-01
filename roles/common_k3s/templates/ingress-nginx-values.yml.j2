@@ -25,6 +25,12 @@ controller:
   # tasks/nginx_ingress.yml (ingress-nginx-rbac.yml.j2), not from the chart.
   watchNamespace: "{{ ingress_watch_namespaces | join(',') }}"
   watchSecretNamespace: "{{ (ingress_watch_namespaces + ['ingress-nginx']) | join(',') }}"
+  # Own ServiceAccount from ingress-nginx-rbac.yml.j2: the chart creates its
+  # ServiceAccount only with rbac.create: true, so without this the
+  # DaemonSet referenced a deleted account and no pod could start (found
+  # on the test host 2026-12-01).
+  serviceAccount:
+    name: ingress-nginx-restricted
 
 {% endif %}
   # Allow server-snippets and location-snippets on Ingress resources.

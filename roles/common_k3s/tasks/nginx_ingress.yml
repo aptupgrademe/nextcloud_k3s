@@ -150,6 +150,16 @@
   check_mode: false   # renders only, also runs in --check
   when: ingress_rbac_restricted | bool
 
+# The namespace must exist before the RBAC objects in it - on a fresh host
+# Helm creates it only in the next task (create_namespace).
+- name: ingress-nginx | Namespace for the restricted RBAC
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_kubeconfig }}"
+    state: present
+    kind: Namespace
+    name: ingress-nginx
+  when: ingress_rbac_restricted | bool
+
 - name: ingress-nginx | Apply the restricted RBAC (no cluster-wide Secret access)
   kubernetes.core.k8s:
     kubeconfig: "{{ k3s_kubeconfig }}"

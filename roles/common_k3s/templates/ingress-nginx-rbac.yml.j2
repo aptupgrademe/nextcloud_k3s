@@ -7,10 +7,18 @@
    Secrets only in its own namespace (the chart's Role, kept as it is) and
    in ingress_watch_namespaces (Role below). Own names (suffix -restricted):
    they exist before the chart's objects disappear (rbac.create: false), so
-   the controller is never without permissions. #}
+   the controller is never without permissions. The ServiceAccount is ours
+   too: the chart creates its own only with rbac.create: true (test host
+   2026-12-01: without it the DaemonSet could not create a pod). #}
 {% set cr = ingress_rbac_chart | selectattr('kind', 'equalto', 'ClusterRole') | first %}
-{% set crb = ingress_rbac_chart | selectattr('kind', 'equalto', 'ClusterRoleBinding') | first %}
 {% set role = ingress_rbac_chart | selectattr('kind', 'equalto', 'Role') | first %}
+{% set subj = [{'kind': 'ServiceAccount', 'name': 'ingress-nginx-restricted', 'namespace': 'ingress-nginx'}] %}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ingress-nginx-restricted
+  namespace: ingress-nginx
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -28,7 +36,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: ingress-nginx-restricted
-subjects: {{ crb.subjects | to_json }}
+subjects: {{ subj | to_json }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
@@ -46,7 +54,7 @@ kind: RoleBinding
 metadata:
   name: ingress-nginx-restricted
   namespace: ingress-nginx
-subjects: {{ crb.subjects | to_json }}
+subjects: {{ subj | to_json }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -68,7 +76,7 @@ kind: RoleBinding
 metadata:
   name: ingress-nginx-secrets
   namespace: {{ ns }}
-subjects: {{ crb.subjects | to_json }}
+subjects: {{ subj | to_json }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
