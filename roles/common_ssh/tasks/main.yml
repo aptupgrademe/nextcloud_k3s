@@ -140,6 +140,13 @@
       PermitRootLogin prohibit-password
       PermitEmptyPasswords no
       X11Forwarding no
+      {% if not (grafana_ingress_enabled | default(true) | bool) %}
+      # Grafana only through an SSH tunnel (review M4): forwarding to Grafana's
+      # local port only - the "no" in sshd_config would refuse the tunnel
+      # ("administratively prohibited", kette5 review F2, 2026-12-01).
+      AllowTcpForwarding local
+      PermitOpen 127.0.0.1:3000 localhost:3000
+      {% endif %}
       {% if ssh_disable_gssapi | bool %}
       GSSAPIAuthentication no
       {% endif %}
