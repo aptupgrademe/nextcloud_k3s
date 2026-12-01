@@ -339,6 +339,13 @@ table inet filter {
     ip  saddr @scanban4 drop
     ip6 saddr @scanban6 drop
 
+    # No pod reaches link-local addresses, above all the provider's metadata
+    # service 169.254.169.254 (cloud-init user data, SSH keys, network
+    # internals) - since 2026-12-01, security review H2. Covers every pod,
+    # also those without a NetworkPolicy of their own (kube-system,
+    # cert-manager). Nothing in the cluster uses 169.254.0.0/16.
+    ip saddr {{ k3s_pod_cidr }} ip daddr 169.254.0.0/16 counter drop
+
     # K3s pod traffic (both directions)
     ip saddr {{ k3s_pod_cidr }} accept
     ip daddr {{ k3s_pod_cidr }} accept
