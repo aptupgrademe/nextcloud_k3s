@@ -67,3 +67,7 @@ monit_smtp_host: "{{ mail_smtphost }}"
 monit_smtp_port: 465
 monit_smtp_user: "{{ mail_smtpname }}"
 monit_smtp_password: "{{ mail_smtppassword }}"
+
+# Monit's status interface (CLI) is a unix socket, mode 0600, owner root
+# (since 2026-12-01; was TCP localhost:2812 without a password).
+monit_httpd_socket: /run/monit.sock

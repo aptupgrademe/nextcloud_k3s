@@ -36,8 +36,12 @@ set mail-format {
 set alert {{ monit_mail }}
 
 # --- Local status interface (needed for the `monit` CLI) ---
-set httpd port 2812 and use address localhost
-    allow localhost
+# A unix socket only root can open (since 2026-12-01, security review H3).
+# The former TCP listener on localhost:2812 had no password, so any local
+# process - the hostNetwork ingress controller included - could switch
+# every check off ("unmonitor"). The CLI (monit status/validate/summary)
+# reads this line and talks to the socket by itself (Monit 5.27 and later).
+set httpd unixsocket {{ monit_httpd_socket }} permission 0600
 
 # --- Per-check definitions ---
 include /etc/monit.d/*.conf
