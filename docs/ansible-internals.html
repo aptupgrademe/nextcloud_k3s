@@ -400,6 +400,7 @@ entry below.</p>
   <tr><td><code>forks = 5</code></td><td>several servers in parallel; <code>nextcloud-update.yml</code> sets <code>serial: 1</code> itself</td></tr>
   <tr><td><code>callbacks_enabled = profile_tasks</code></td><td>time per task at the end of the run</td></tr>
   <tr><td><code>callback_result_format = yaml</code></td><td>readable multi-line output instead of one JSON line</td></tr>
+  <tr><td><code>force_handlers = True</code></td><td>notified handlers still run when a later task fails; otherwise a changed file (e.g. the firewall rules) stays unloaded, because the next run sees no change and notifies nothing</td></tr>
   <tr><td><code>deprecation_warnings = True</code></td><td>on purpose: the earliest signal that something will break with a future version</td></tr>
 </table>
 

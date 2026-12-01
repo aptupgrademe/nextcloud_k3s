@@ -402,6 +402,7 @@ l'historique de chaque entrée en dessous.</p>
   <tr><td><code>forks = 5</code></td><td>plusieurs serveurs en parallèle&nbsp;; <code>nextcloud-update.yml</code> fixe lui-même <code>serial: 1</code></td></tr>
   <tr><td><code>callbacks_enabled = profile_tasks</code></td><td>durée de chaque tâche à la fin de l'exécution</td></tr>
   <tr><td><code>callback_result_format = yaml</code></td><td>sortie lisible sur plusieurs lignes au lieu d'une ligne JSON</td></tr>
+  <tr><td><code>force_handlers = True</code></td><td>les handlers notifiés s'exécutent même si une tâche ultérieure échoue&nbsp;; sinon un fichier modifié (p. ex. les règles du pare-feu) n'est jamais rechargé, car l'exécution suivante ne voit plus de changement et ne notifie rien</td></tr>
   <tr><td><code>deprecation_warnings = True</code></td><td>activé exprès&nbsp;: le premier signal que quelque chose cassera avec une version future</td></tr>
 </table>
 

@@ -400,6 +400,7 @@ Historie je Eintrag.</p>
   <tr><td><code>forks = 5</code></td><td>mehrere Server parallel; <code>nextcloud-update.yml</code> setzt selbst <code>serial: 1</code></td></tr>
   <tr><td><code>callbacks_enabled = profile_tasks</code></td><td>Zeit pro Task am Ende des Laufs</td></tr>
   <tr><td><code>callback_result_format = yaml</code></td><td>lesbare, mehrzeilige Ausgaben statt einer JSON-Zeile</td></tr>
+  <tr><td><code>force_handlers = True</code></td><td>benachrichtigte Handler laufen auch dann, wenn ein späterer Task fehlschlägt; sonst bleibt eine geänderte Datei (z. B. die Firewall-Regeln) ungeladen, weil der nächste Lauf keine Änderung mehr sieht und nichts benachrichtigt</td></tr>
   <tr><td><code>deprecation_warnings = True</code></td><td>bewusst an: frühestes Signal, dass etwas mit einer künftigen Version bricht</td></tr>
 </table>
 
