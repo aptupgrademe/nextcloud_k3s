@@ -24,3 +24,10 @@ nextcloud_password_policy:
   - { key: enforceNumericCharacters, value: "0",  type: boolean }
   - { key: enforceSpecialCharacters, value: "0",  type: boolean }
   - { key: historySize,              value: "0",  type: integer }
+
+# Nightly occ integrity check (tasks/integrity.yml, since 2026-12-01).
+nextcloud_integrity_hour: "5"
+nextcloud_integrity_minute: "45"
+# Enabled apps without a valid signature of their own; listed here they are
+# not checked (otherwise they report every night). Empty = check every app.
+nextcloud_integrity_skip_apps: []

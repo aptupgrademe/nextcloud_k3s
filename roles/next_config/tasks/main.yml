@@ -48,3 +48,5 @@
   ansible.builtin.import_tasks: wopi.yml
 - name: next_config | Password policy (min. length, leaked-password check)
   ansible.builtin.import_tasks: password_policy.yml
+- name: next_config | Nightly integrity check of the code (occ integrity:check-*)
+  ansible.builtin.import_tasks: integrity.yml

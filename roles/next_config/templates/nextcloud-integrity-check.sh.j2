@@ -1,0 +1,57 @@
+#!/bin/bash
+# Managed by Ansible (next_config, integrity.yml) - do not edit.
+#
+# Nightly signature check of the Nextcloud code (since 2026-12-01, security
+# review H1 step 1). The code in /srv/nextcloud-www is writable for www-data
+# inside the pod; a PHP file dropped there by an attacker survives pod
+# restarts and image updates. Nextcloud ships a signature for core and for
+# every app; "occ integrity:check-core" / "integrity:check-app <app>" compare
+# the files with it and print NOTHING when everything matches. Anything they
+# print is mailed. Silent while clean; heartbeat "nextcloud_integrity".
+set -u
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO="{{ email }}"
+HOST=$(hostname -f 2>/dev/null || hostname)
+# Apps without a signature of their own (hand-made or unsigned apps) would
+# report every night; they are listed in nextcloud_integrity_skip_apps.
+SKIP=" {{ nextcloud_integrity_skip_apps | join(' ') }} "
+
+occ() {
+    k3s kubectl exec deployment/nextcloud --namespace nextcloud --container nextcloud-fpm -- \
+        runuser -u www-data -- php /var/www/html/occ "$@" 2>&1
+}
+
+report=""
+out=$(occ integrity:check-core) || report="${report}
+### integrity:check-core failed (exit $?)"
+[ -n "$out" ] && report="${report}
+### integrity:check-core
+${out}"
+
+apps=$(occ app:list --enabled --output=json | python3 -I -c 'import json,sys; print("\n".join(sorted(json.load(sys.stdin)["enabled"])))') \
+    || { report="${report}
+### occ app:list failed - apps not checked
+${apps}"; apps=""; }
+checked=0
+for app in $apps; do
+    case "$SKIP" in *" $app "*) continue ;; esac
+    out=$(occ integrity:check-app "$app")
+    checked=$((checked + 1))
+    [ -n "$out" ] && report="${report}
+### integrity:check-app ${app}
+${out}"
+done
+
+if [ -n "$report" ]; then
+    {
+        echo "Nextcloud's own signature check found differences on ${HOST}"
+        echo "(core + ${checked} enabled apps; empty output means clean)."
+        echo
+        echo "A changed or extra PHP/JS file that no update explains can be a web shell."
+        echo "Compare with the image (kubectl exec ... -- php occ integrity:check-core) and"
+        echo "see docs: Security, \"Nightly integrity check\"."
+        echo "${report}" | head -n 400
+    } | /usr/bin/mail -s "[${HOST}] Nextcloud integrity check: differences found" "$MAILTO"
+fi
+# The run itself worked (a finding is not a failed run): heartbeat.
+/usr/local/sbin/heartbeat-mark nextcloud_integrity 108000

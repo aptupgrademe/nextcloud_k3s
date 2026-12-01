@@ -1,0 +1,27 @@
+---
+# =============================================================================
+# Nightly Nextcloud integrity check (since 2026-12-01, security review H1,
+# owner decision 21 step 1)
+# =============================================================================
+# The code directory (nextcloud_k3s_www_dir) is writable for www-data in the
+# pod and AIDE does not look into /srv - a web shell there stayed unseen.
+# occ integrity:check-core and integrity:check-app (one per enabled app)
+# compare every file with the signature Nextcloud ships; the script mails
+# whatever they report. Runs on the host (kubectl exec), mail via msmtp.
+# 05:45: after the 03:30 reboot window, AIDE (04:00), ClamAV (04:30) and
+# Trivy (05:15). Heartbeat "nextcloud_integrity" (Grafana rule for silent jobs).
+- name: Integrity | Deploy the nightly check script
+  ansible.builtin.template:
+    src: nextcloud-integrity-check.sh.j2
+    dest: /usr/local/sbin/nextcloud-integrity-check
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Integrity | Schedule the nightly check
+  ansible.builtin.cron:
+    name: "Nextcloud integrity check"
+    hour: "{{ nextcloud_integrity_hour }}"
+    minute: "{{ nextcloud_integrity_minute }}"
+    job: /usr/local/sbin/nextcloud-integrity-check
+    user: root
