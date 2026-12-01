@@ -195,7 +195,7 @@
 # that prompted this fix. Same rc-tolerant shape as common_aide_refresh
 # (aide --update's non-zero exit on finding+recording changes is normal,
 # not a failure). rc 1-7 = changes recorded; 14+ = AIDE error, 124 = killed
-# by timeout (EL10): then a half-written aide.db.new.gz must NOT become the
+# by timeout: then a half-written aide.db.new.gz must NOT become the
 # baseline - it is deleted instead, the missing heartbeat reports it (review R8).
 - name: CIS | Schedule nightly AIDE baseline refresh (after dnf-automatic's update window)
   ansible.builtin.cron:
