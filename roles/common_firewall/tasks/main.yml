@@ -179,6 +179,31 @@
         daemon_reload: "{{ _geo_units.changed }}"
 
 
+# Loopback guard (defaults/main.yml, fw_lo_guard_*): the uids of the
+# monitoring service users, read on the host. getent is read-only, so it also
+# runs in --check.
+- name: Firewall | Read the local users (uids for the loopback guard)
+  ansible.builtin.getent:
+    database: passwd
+  when: fw_lo_guard_enabled | bool
+
+- name: Firewall | Uids allowed to reach the monitoring ports on loopback
+  ansible.builtin.set_fact:
+    fw_lo_guard_uids: >-
+      {{ [0] + (fw_lo_guard_users | select('in', ansible_facts['getent_passwd'])
+                | map('extract', ansible_facts['getent_passwd'], 1) | map('int') | list) }}
+    fw_lo_guard_missing: "{{ fw_lo_guard_users | reject('in', ansible_facts['getent_passwd']) | list }}"
+  when: fw_lo_guard_enabled | bool
+
+- name: Firewall | Loopback guard left out (a monitoring user does not exist yet)
+  ansible.builtin.debug:
+    msg: >-
+      Users {{ fw_lo_guard_missing | join(', ') }} do not exist yet (first run?). The loopback
+      guard is not rendered this time; the next run adds it.
+  when:
+    - fw_lo_guard_enabled | bool
+    - fw_lo_guard_missing | length > 0
+
 # -----------------------------------------------------------------------------
 # Deploy ruleset to the file the nftables systemd service actually reads.
 # AlmaLinux 9: ExecStart=/sbin/nft -f /etc/sysconfig/nftables.conf

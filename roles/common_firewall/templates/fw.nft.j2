@@ -353,6 +353,15 @@ table inet filter {
   chain output {
     type filter hook output priority filter; policy drop;
 
+{% if fw_lo_guard_enabled | bool and fw_lo_guard_missing | default(['x']) | length == 0 %}
+{%   set lo_ports = fw_lo_guard_ports + ([3000] if not (grafana_ingress_enabled | default(true) | bool) else []) %}
+    # Loopback guard (common_firewall defaults, fw_lo_guard_*): new connections
+    # to the monitoring ports only from root and the monitoring service users.
+    # oif lo also covers connections to the host's own public address.
+    oif lo tcp dport { {{ lo_ports | sort | join(', ') }} } ct state new meta skuid != { {{ fw_lo_guard_uids | unique | sort | join(', ') }} } limit rate 6/minute log prefix "nftables LO-GUARD: " level warn
+    oif lo tcp dport { {{ lo_ports | sort | join(', ') }} } ct state new meta skuid != { {{ fw_lo_guard_uids | unique | sort | join(', ') }} } counter reject with tcp reset
+
+{% endif %}
     oif lo accept
     ct state established,related accept
     ct state invalid drop

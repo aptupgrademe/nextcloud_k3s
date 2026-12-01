@@ -1,7 +1,7 @@
 ---
 # Firewall addresses are defined directly in the fw.nft.j2 template
 # using inventory variables (server_ipv4, server_ipv6, k3s_pod_cidr).
-# The only role defaults are the optional SSH country filter below.
+# Role defaults: the optional SSH country filter and the loopback guard below.
 #
 # defaults/ = lowest-priority role variables; the country filter is enabled
 # per host by setting fw_ssh_geo_countries in its host_vars.
@@ -18,3 +18,24 @@
 # to fw_ssh_geo_extra and run the playbook from inside the allowed area.
 fw_ssh_geo_countries: []
 fw_ssh_geo_extra: []
+
+# Loopback guard (since 2026-12-01, security review H3). Loki, Prometheus and
+# Alloy listen on 127.0.0.1 without any login. Every local process could
+# reach them - also the internet-facing ingress
+# controller (hostNetwork, uid 101): read every log from Loki, push forged
+# log lines, read the topology from Prometheus. The output chain now lets new
+# connections to these ports through only from root and the monitoring
+# service users. Numbers, not variables of the other roles: common_firewall
+# runs before them. 3100/9096 Loki HTTP/gRPC (common_loki loki_http_port,
+# loki_grpc_port), 9090 Prometheus, 12345 Alloy, 2812 the former Monit TCP
+# port (Monit is on a unix socket now; kept in case it ever comes back).
+# Grafana's 3000 joins the list only while Grafana is not published through
+# the ingress (grafana_ingress_enabled false): the ingress controller is
+# exactly the process this rule shuts out.
+fw_lo_guard_enabled: true
+fw_lo_guard_ports: [2812, 3100, 9090, 9096, 12345]
+# Users allowed besides root. Resolved to uids on the host (getent) before
+# the ruleset is rendered. While one of them does not exist yet (very first
+# run: common_firewall runs before the monitoring roles) the guard is left
+# out and the play says so - the second run adds it.
+fw_lo_guard_users: [prometheus, grafana, loki, alloy]
