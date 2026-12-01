@@ -37,6 +37,17 @@ spec:
                 add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE, FOWNER]
               seccompProfile:
                 type: RuntimeDefault
+{% if nextcloud_egress_policy_enabled | default(false) | bool %}
+            # nextcloud-cron-netpol (since 2026-12-01) selects these pods. A new
+            # pod's first connection can be refused while K3s's policy
+            # controller is still programming its rules ("policy startup race",
+            # WordPress operations guide in www_k3s; wordpress-cron has the same
+            # sleep). cron.php connects to MariaDB at once, so: wait 5 s first.
+            command:
+            - sh
+            - -c
+            - sleep 5 && exec runuser -u www-data -- php /var/www/html/cron.php
+{% else %}
             command:
             - runuser
             - -u
@@ -44,6 +55,7 @@ spec:
             - --
             - php
             - /var/www/html/cron.php
+{% endif %}
             volumeMounts:
             - name: nextcloud-www
               mountPath: /var/www/html
