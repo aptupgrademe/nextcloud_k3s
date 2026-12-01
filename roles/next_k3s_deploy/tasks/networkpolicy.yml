@@ -27,3 +27,16 @@
   vars:
     k8s_objects: "{{ lookup('ansible.builtin.template', 'networkpolicy.yml.j2') | ansible.builtin.from_yaml_all | select | list }}"
   register: networkpolicy_apply
+
+# nextcloud_egress_policy_enabled false: apply drops Egress from
+# nextcloud-netpol by itself, but never deletes the cron policy it no longer
+# renders.
+- name: NetworkPolicy | Remove the cron egress policy when egress is open again
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_kubeconfig }}"
+    state: absent
+    api_version: networking.k8s.io/v1
+    kind: NetworkPolicy
+    name: nextcloud-cron-netpol
+    namespace: nextcloud
+  when: not (nextcloud_egress_policy_enabled | bool)

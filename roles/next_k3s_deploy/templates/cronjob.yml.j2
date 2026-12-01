@@ -15,6 +15,10 @@ spec:
   jobTemplate:
     spec:
       template:
+        metadata:
+          # Selected by nextcloud-cron-netpol (networkpolicy.yml.j2).
+          labels:
+            app: nextcloud-cron
         spec:
           restartPolicy: OnFailure
           # cron.php never talks to the Kubernetes API — no SA token needed.

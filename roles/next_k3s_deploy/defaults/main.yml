@@ -41,3 +41,11 @@ nextcloud_notify_push_enabled: false
 # own default (the dashboard). Written as 'defaultapp' into custom.config.php.
 nextcloud_default_app: ""
 notify_push_port: 7867
+
+# Egress of the Nextcloud and cron pods (networkpolicy.yml.j2, since
+# 2026-12-01, security review H2). true = DNS, the host (3306, 6379, 80, 443),
+# Collabora 9980 and the internet on these TCP ports (+ mail_smtpport), never
+# the private ranges or the metadata service 169.254.169.254. false = egress
+# open as before (the cron policy is then deleted).
+nextcloud_egress_policy_enabled: true
+nextcloud_egress_tcp_ports: [80, 443, 465, 587, 993]

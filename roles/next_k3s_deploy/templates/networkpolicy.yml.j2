@@ -1,3 +1,64 @@
+{# Egress of the Nextcloud pod and the cron pods (nextcloud_egress_policy_enabled).
+    One macro, so both policies always carry the same list. #}
+{% macro nextcloud_egress() %}
+  egress:
+  # DNS
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  # The host: MariaDB, Valkey/Redis, and the own public URL through the
+  # hostNetwork ingress (overwrite.cli.url, WOPI discovery at collabora_url).
+  - to:
+    - ipBlock:
+        cidr: {{ nextcloud_ipv4 }}/32
+    ports:
+    - protocol: TCP
+      port: 3306
+    - protocol: TCP
+      port: 6379
+    - protocol: TCP
+      port: 443
+    - protocol: TCP
+      port: 80
+  # Collabora pods directly (WOPI), the counterpart of collabora-netpol's ingress.
+  - to:
+    - podSelector:
+        matchLabels:
+          app: collabora
+    ports:
+    - protocol: TCP
+      port: 9980
+  # The internet, on the ports Nextcloud needs (app store, updates, push,
+  # federation: 80/443; mail: SMTP and IMAP). NOT the private ranges - the
+  # pod and service networks, the other pods of every namespace, the host's
+  # kubelet and API on internal addresses - and NOT link-local 169.254.0.0/16
+  # with the provider's metadata service (cloud-init data, keys).
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 0.0.0.0/8
+        - 10.0.0.0/8
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+        - 169.254.0.0/16
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+    ports:
+{% for port in (nextcloud_egress_tcp_ports + [mail_smtpport | default(587) | int]) | map('int') | unique | sort %}
+    - protocol: TCP
+      port: {{ port }}
+{% endfor %}
+{% endmacro %}
 # NetworkPolicies for the Nextcloud namespace – managed by Ansible (next_k3s_deploy)
 # Enforced by K3s's embedded network policy controller (kube-router) - not by
 # Calico, which never matched a pod here and was removed 2026-10-19.
@@ -74,13 +135,19 @@ spec:
 # Nextcloud pod (nginx + PHP-FPM + exporter) - added 2026-10-20. Until then
 # only Collabora had a policy here; on the blog every pod has one.
 #
-# Ingress only, on purpose. Egress stays open: Nextcloud legitimately talks to
-# hosts nobody can list in advance - the app store, update and push servers,
-# federated shares, external storages, the mail relay - and standard
-# NetworkPolicy (kube-router) has no FQDN rules, so an egress list would be
-# "0.0.0.0/0 on most ports" anyway. What this closes is the way IN: only the
-# ingress controller, Collabora's WOPI callbacks and the exporter scrape.
-# Kubelet probes come from the node itself, which kube-router always allows.
+# Ingress: only the ingress controller, Collabora's WOPI callbacks and the
+# exporter scrape. Kubelet probes come from the node itself, which kube-router
+# always allows.
+#
+# Egress (since 2026-12-01, security review H2; nextcloud_egress_policy_enabled):
+# until then open, because Nextcloud talks to hosts nobody can list in advance
+# (app store, update and push servers, federation, external storage, mail)
+# and kube-router has no FQDN rules. True for the internet - but not for the
+# INTERNAL targets: a compromised Nextcloud (webshell, SSRF in an app) reached
+# every pod and service of every namespace, the kubelet and the provider's
+# metadata service. The internet stays open on the ports in
+# nextcloud_egress_tcp_ports (next_k3s_deploy defaults) plus mail_smtpport.
+# An external storage or federation partner on another port goes into that list.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -92,6 +159,9 @@ spec:
       app: nextcloud
   policyTypes:
   - Ingress
+{% if nextcloud_egress_policy_enabled | bool %}
+  - Egress
+{% endif %}
   ingress:
   # nginx-ingress runs hostNetwork: requests arrive with the node's own IP.
   - from:
@@ -117,6 +187,25 @@ spec:
     ports:
     - protocol: TCP
       port: 9253
+{% if nextcloud_egress_policy_enabled | bool %}
+{{ nextcloud_egress() }}
+---
+# The cron pods (label app: nextcloud-cron, cronjob.yml.j2) run the same PHP
+# code with the same volumes - same egress, and no ingress at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nextcloud-cron-netpol
+  namespace: nextcloud
+spec:
+  podSelector:
+    matchLabels:
+      app: nextcloud-cron
+  policyTypes:
+  - Ingress
+  - Egress
+{{ nextcloud_egress() }}
+{% endif %}
 {% if nextcloud_notify_push_enabled | default(false) %}
 ---
 # notify_push - added 2026-10-20. Small and predictable, so both directions:
