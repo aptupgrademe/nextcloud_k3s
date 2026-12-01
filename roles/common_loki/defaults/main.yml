@@ -17,3 +17,14 @@ loki_file_sources:
   # Not shipped until 2026-11-23 (review: app errors were only visible in
   # the admin UI). Alloy reads it with CAP_DAC_READ_SEARCH (owner www-data, 0640).
   - { path: "{{ nextcloud_data_dir | default('/data') }}/nextcloud.log", job: nextcloud }
+
+# Kubernetes API audit log (common_k3s writes it) -> Loki, job="k8s_audit",
+# plus two alert rules (gf_loki_alerts.py.j2). Since 2026-12-01, review M6.
+loki_k8s_audit_enabled: true
+loki_k8s_audit_path: /var/lib/rancher/k3s/server/logs/audit.log
+# Users whose RBAC changes are expected: the admin kubeconfig (Ansible,
+# Helm) and K3s's own controllers. Anyone else creating or changing a
+# (Cluster)Role(Binding) is mailed; kubectl exec/attach/port-forward by
+# anyone but the admin kubeconfig too.
+loki_k8s_audit_admin_user: "system:admin"
+loki_k8s_audit_rbac_users_re: "system:admin|system:k3s-.*|system:kube-controller-manager|system:serviceaccount:kube-system:.*"

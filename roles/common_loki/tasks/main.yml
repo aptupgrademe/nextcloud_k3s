@@ -192,7 +192,13 @@
       # ("-": a path that does not exist on this host is fine). /etc/shadow and
       # /etc/gshadow cannot be covered: SELinux denies systemd the mount over
       # shadow_t ("Failed to mount ... Permission denied", alloy did not start).
-      InaccessiblePaths=-/root -/etc/rancher -/var/lib/rancher/k3s/server -/etc/mysqld_exporter.cnf -/etc/redis_exporter.env -/etc/msmtprc -/etc/ssh
+      # K3s server directory: everything except logs/ (the API audit log, since
+      # 2026-12-01 in Loki, review M6) - tokens, credentials, the datastore
+      # with all Secrets (db/), the CA and keys (tls/), static manifests.
+      InaccessiblePaths=-/root -/etc/rancher -/etc/mysqld_exporter.cnf -/etc/redis_exporter.env -/etc/msmtprc -/etc/ssh
+      InaccessiblePaths=-/var/lib/rancher/k3s/server/token -/var/lib/rancher/k3s/server/node-token -/var/lib/rancher/k3s/server/agent-token
+      InaccessiblePaths=-/var/lib/rancher/k3s/server/cred -/var/lib/rancher/k3s/server/db -/var/lib/rancher/k3s/server/tls
+      InaccessiblePaths=-/var/lib/rancher/k3s/server/etc -/var/lib/rancher/k3s/server/manifests -/var/lib/rancher/k3s/server/static
   notify: restart alloy
   ignore_errors: "{{ ansible_check_mode }}"   # first --check: directory not there yet
 

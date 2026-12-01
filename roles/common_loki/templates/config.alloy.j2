@@ -92,6 +92,22 @@ loki.source.file "files" {
   targets    = local.file_match.files.targets
   forward_to = [loki.process.files.receiver]
 }
+{% if loki_k8s_audit_enabled | bool %}
+
+// Kubernetes API audit log (since 2026-12-01, review M6): kubectl exec,
+// RBAC changes and Secret reads were logged but nobody looked. JSON lines;
+// tail_from_end: on the first start only new lines (the file holds up to
+// 30 days, older than Loki accepts anyway).
+local.file_match "k8s_audit" {
+  path_targets = [{ "__path__" = "{{ loki_k8s_audit_path }}", "job" = "k8s_audit" }]
+}
+
+loki.source.file "k8s_audit" {
+  targets       = local.file_match.k8s_audit.targets
+  forward_to    = [loki.process.files.receiver]
+  tail_from_end = true
+}
+{% endif %}
 
 // Without a parsed time every line gets the moment Alloy READ it - on the
 // first start that is the whole backlog of audit.log/fail2ban.log "now",
@@ -118,6 +134,17 @@ loki.process "files" {
       source   = "ts"
       format   = "2006-01-02 15:04:05,000"
       location = "{{ _loki_host_tz }}"
+    }
+  }
+  // K8s API audit log: stageTimestamp = when the API server answered.
+  stage.match {
+    selector = "{job=\"k8s_audit\"}"
+    stage.json {
+      expressions = { ts = "stageTimestamp" }
+    }
+    stage.timestamp {
+      source = "ts"
+      format = "RFC3339Nano"
     }
   }
   // nextcloud.log: JSON lines with "time" in RFC 3339 and a numeric level

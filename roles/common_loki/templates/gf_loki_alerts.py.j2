@@ -121,6 +121,29 @@ rules = [
         100, "gt",
         "Ein Dienst oder Container hat in der letzten Stunde über 100 Fehler-/Warnzeilen geschrieben (normal: höchstens ~40) – Explore: sum by (unit, container) (count_over_time({job=~\"journal|pods\"} |~ \"(?i)error|warn|failed\" [1h])).",
     ),
+{% if loki_k8s_audit_enabled | bool %}
+    # Kubernetes API audit log (job="k8s_audit", since 2026-12-01, review M6).
+    # Ansible and Helm work with the admin kubeconfig; a shell in a pod
+    # (exec/attach/port-forward) by anyone else, or an RBAC change by anyone
+    # but the admin and K3s's own controllers, is not routine here.
+    make_rule(
+        "alert-log-k8s-exec",
+        "Kubernetes: exec/attach/port-forward durch fremden Benutzer",
+        'sum(count_over_time({job="k8s_audit"} | json | objectRef_subresource=~"exec|attach|portforward"'
+        ' | user_username!="{{ loki_k8s_audit_admin_user }}" [15m]))',
+        0, "gt",
+        "Jemand außer dem Admin-Kubeconfig hat eine Shell in einem Pod geöffnet – Explore: {job=\"k8s_audit\"} | json | objectRef_subresource=~\"exec|attach|portforward\".",
+    ),
+    make_rule(
+        "alert-log-k8s-rbac",
+        "Kubernetes: RBAC geändert (nicht durch Admin/K3s)",
+        'sum(count_over_time({job="k8s_audit"} | json | objectRef_resource=~"roles|rolebindings|clusterroles|clusterrolebindings"'
+        ' | verb=~"create|update|patch|delete"'
+        ' | user_username!~"{{ loki_k8s_audit_rbac_users_re }}" [15m]))',
+        0, "gt",
+        "Eine Rolle oder Rollenbindung wurde von einem unerwarteten Benutzer geändert – Explore: {job=\"k8s_audit\"} | json | objectRef_resource=~\".*role.*\".",
+    ),
+{% endif %}
     make_rule(
         "alert-log-pipeline",
         "Keine Logs mehr in Loki",
