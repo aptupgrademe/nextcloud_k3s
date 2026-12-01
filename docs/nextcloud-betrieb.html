@@ -2187,9 +2187,10 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td>HTTP – Fail2Ban-Jails</td>
     <td>
       <code>nginx-k3s-scanner</code>: Scanner (20× 40x in 60 s);
-      <code>nginx-k3s-bad-paths</code>: bekannte Exploit-Pfade (/.env, /.git/, /phpinfo.php – 2 Versuche, 24 h Ban);
+      <code>nginx-k3s-bad-paths</code>: bekannte Exploit-Pfade (/.env, /.git/, /phpinfo.php – 2 Versuche, 1 h Ban, zählt nicht für recidive);
       <code>nginx-k3s-grafana-login</code>: Grafana-Login-Brute-Force (5 fehlgeschlagene Logins/HTTP&nbsp;401 in 600&nbsp;s); Seit 20.10.2026 antwortet <code>/grafana</code> zudem nur Adressen aus der SSH-Länderliste (gleiche RIPE-Daten, <code>ssh-geo-update</code> schreibt sie für den Ingress-Controller nach <code>/srv/ingress-admin-geo</code>), sonst 403;
       <code>recidive</code>: Wiederholungstäter – 3× gebannt in 24 h → 30-Tage-Ban.
+      Die Web-Jails ignorieren Anfragen, die eine fremde Seite im Browser des Besuchers ausgelöst hat (<code>Sec-Fetch-Site: cross-site</code>, letztes Feld im Ingress-Log): sonst könnte jede Webseite oder HTML-Mail ihre Besucher sperren lassen (seit 01.12.2026).
       Alle Verify-Tasks laufen per <code>curl --resolve hostname:443:127.0.0.1</code> (Quell-IP 127.0.0.1 ∈ ignoreip → kein Selbst-Ban).
       Logpfad: <code>/var/log/pods/ingress-nginx_*/nginx-ingress/*.log</code>.
       fail2ban löst diesen Platzhalter nur beim Start eines Jails auf. Jeder

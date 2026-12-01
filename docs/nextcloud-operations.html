@@ -2165,9 +2165,10 @@ Both verified 2026-09-14.</p>
     <td>HTTP – Fail2Ban jails</td>
     <td>
       <code>nginx-k3s-scanner</code>: scanners (20× 40x errors in 60 s);
-      <code>nginx-k3s-bad-paths</code>: known exploit paths (/.env, /.git/, /phpinfo.php – 2 attempts, 24 h ban);
+      <code>nginx-k3s-bad-paths</code>: known exploit paths (/.env, /.git/, /phpinfo.php – 2 attempts, 1 h ban, does not count for recidive);
       <code>nginx-k3s-grafana-login</code>: Grafana login brute-force (5 failed logins/HTTP&nbsp;401 in 600&nbsp;s); Since 2026-10-20 <code>/grafana</code> also answers only addresses from the SSH country list (same RIPE data, <code>ssh-geo-update</code> writes it into <code>/srv/ingress-admin-geo</code> for the ingress controller), 403 elsewhere;
       <code>recidive</code>: repeat offenders – banned 3× in 24 h → 30-day ban.
+      The web jails ignore requests a foreign page triggered in the visitor's browser (<code>Sec-Fetch-Site: cross-site</code>, last field of the ingress log): otherwise any web page or HTML mail could get its visitors banned (since 2026-12-01).
       All verify tasks run via <code>curl --resolve hostname:443:127.0.0.1</code> (source IP 127.0.0.1 ∈ ignoreip → no self-ban).
       Log path: <code>/var/log/pods/ingress-nginx_*/nginx-ingress/*.log</code>.
       fail2ban expands that glob only when a jail starts, but each ingress

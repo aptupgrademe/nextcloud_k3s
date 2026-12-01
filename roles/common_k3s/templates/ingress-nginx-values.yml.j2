@@ -55,7 +55,13 @@ controller:
       # and the client cost (TLS, reading the body, sending the answer); the
       # sidecar log (nginx-cm.yml.j2) splits the upstream part further.
       # "-" where nginx answered itself (redirect, rate limit, 444).
-      log-format: '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" "$http_x_forwarded_for" "$content_type" $request_length $request_time $upstream_connect_time $upstream_response_time'
+      # Last field: the browser's Sec-Fetch-Site header (review N3,
+      # 2026-12-01). A foreign page can make a visitor's browser request
+      # /.env or POST /login (img tags, auto-submitted forms) and so get the
+      # visitor's address banned; browsers mark such requests "cross-site"
+      # and a page cannot suppress that. The fail2ban web filters ignore
+      # lines ending in "cross-site".
+      log-format: '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" "$http_x_forwarded_for" "$content_type" $request_length $request_time $upstream_connect_time $upstream_response_time "$http_sec_fetch_site"'
 
       # --- Hide nginx version from Server header ---
       server-tokens: "false"

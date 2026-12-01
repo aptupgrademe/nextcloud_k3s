@@ -152,7 +152,10 @@ findtime = 60
 # HTTP – known-malicious path access
 # These paths (.env, webshells, phpMyAdmin, etc.) have no legitimate use.
 # Ban immediately after 2 hits (one hit could be a coincidence, two is intent).
-# bantime overrides DEFAULT to 24 h regardless of fail2ban_bantime.
+# Only 1 h, and recidive leaves this jail out (review N3, 2026-12-01): a
+# foreign page can make browsers request these paths, and a forced ban used
+# to last 24 h, after three of them 30 days. Real scanners still land in
+# nginx-k3s-scanner and the port-scan ban.
 # -----------------------------------------------------------------------------
 [nginx-k3s-bad-paths]
 enabled  = true
@@ -163,7 +166,7 @@ logpath  = /var/log/pods/ingress-nginx_ingress-nginx-*/nginx-ingress/*.log
 backend  = polling
 maxretry = 2
 findtime = 3600
-bantime  = 86400
+bantime  = 3600
 
 
 # -----------------------------------------------------------------------------
@@ -174,7 +177,10 @@ bantime  = 86400
 # -----------------------------------------------------------------------------
 [recidive]
 enabled   = true
-filter    = recidive
+# Bans of nginx-k3s-bad-paths do not count (see there, review N3). The
+# filter's own _jailname parameter does not work for this (tested with
+# fail2ban-regex 1.1.0: still matched); ignoreregex does.
+filter    = recidive[ignoreregex="\[nginx-k3s-bad-paths\]\s+Ban"]
 logpath   = /var/log/fail2ban.log
 action    = nftables-banned-sets[setname=f2b_{{ fail2ban_nft_jails['recidive'] }}]
 backend   = polling

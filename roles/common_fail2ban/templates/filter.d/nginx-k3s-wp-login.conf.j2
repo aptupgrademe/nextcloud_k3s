@@ -6,4 +6,7 @@
 [Definition]
 failregex = ^\S+\s+stdout\s+F\s+<HOST>\s+-\s+-\s+\[.+?\]\s+"POST /wp-login\.php\s+HTTP/\S+"\s+\d{3}
 
-ignoreregex =
+# Requests a foreign page triggered in a visitor's browser (Sec-Fetch-Site
+# "cross-site", last field of the ingress log) never count: otherwise any web
+# page or HTML mail could get its visitors banned (review N3, 2026-12-01).
+ignoreregex = "cross-site"\s*$

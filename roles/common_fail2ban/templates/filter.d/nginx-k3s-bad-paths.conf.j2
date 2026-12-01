@@ -9,4 +9,7 @@
 [Definition]
 failregex = ^\S+\s+stdout\s+F\s+<HOST>\s+-\s+-\s+\[.+?\]\s+"\S+\s+(?:/\.env\b|/\.git/|/\.aws/|/phpinfo\.php|/wp-config\.php\.bak|/wp-config\.bak|/wp-config\.php~|/cgi-bin/|/phpmyadmin|/pma/|/adminer|/shell\.php|/c99\.php|/alfa[^/ ]*\.php|/webshell|/setup\.php|/install\.php|/xmlrpc\.php|/boaform/|/actuator/|/owa/|/remote/fgt_lang|/GponForm/)
 
-ignoreregex =
+# Requests a foreign page triggered in a visitor's browser (Sec-Fetch-Site
+# "cross-site", last field of the ingress log) never count: otherwise any web
+# page or HTML mail could get its visitors banned (review N3, 2026-12-01).
+ignoreregex = "cross-site"\s*$
