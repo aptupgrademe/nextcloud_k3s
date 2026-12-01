@@ -393,7 +393,6 @@
     owner: root
     group: root
     mode: "0600"
-  when: db_check.rc != 0
   no_log: true
 
 - name: MariaDB | Create Nextcloud database
@@ -406,6 +405,10 @@
   when: db_check.rc != 0
   no_log: true
 
+# Runs on every play (mysql_user is idempotent), like /root/.my.cnf above: until
+# 2026-12-01 both only ran on the first install, so a new nextcloud_pass in the
+# vault changed the K8s Secret but never the database (review K1). The new
+# password reaches config.php through next_k3s_deploy (nextcloud.yml).
 # host is restricted to the first two octets of the pod CIDR (e.g. '10.42.%').
 # This limits logins to pod IPs at the DB level, independent of nftables.
 # NOTE: if k3s_pod_cidr ever changes, the old user must be dropped and recreated manually.
@@ -420,7 +423,6 @@
     login_user: root
     login_password: "{{ mysql_root_password }}"
     column_case_sensitive: false
-  when: db_check.rc != 0
   no_log: true
 
 

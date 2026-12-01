@@ -113,3 +113,65 @@
     - nc_apply.changed
     - not (nc_rolling_ok | bool)
   no_log: true
+
+# config.php keeps the DB password the installer wrote; the Secret only feeds
+# the first install (MYSQL_PASSWORD_FILE). After a rotation of nextcloud_pass
+# next_mariadb sets the new one in the database, and this copies it into
+# config.php (found 2026-12-01, review K1: before, Nextcloud stayed on the old
+# one and went down with the next root password change). PHP reads the
+# mounted Secret itself, so the password never appears on a command line.
+# Written like Nextcloud does (var_export, same mode, atomic rename).
+# Downtime: from the next_mariadb change until the restart below, i.e. about
+# the length of one rollout.
+- name: Nextcloud | Newest pod (the old one may still be terminating)
+  ansible.builtin.command: >-
+    k3s kubectl get pod -n nextcloud -l app=nextcloud
+    --sort-by=.metadata.creationTimestamp
+    -o jsonpath={.items[-1:].metadata.name}
+  register: nc_dbpw_pod
+  changed_when: false
+  when:
+    - nc_installed_check.rc == 0
+    - not ansible_check_mode
+
+- name: Nextcloud | Keep the DB password in config.php in sync with the Secret
+  ansible.builtin.command:
+    argv: [k3s, kubectl, exec, -i, "{{ nc_dbpw_pod.stdout }}", --namespace, nextcloud,
+           --container, nextcloud-fpm, --, runuser, -u, www-data, --, php]
+    stdin: |
+      <?php
+      $f = '/var/www/html/config/config.php';
+      include $f;
+      $p = rtrim((string) file_get_contents('/etc/secrets/mysql-password'), "\n");
+      if ($p === '') { fwrite(STDERR, "empty mysql-password\n"); exit(1); }
+      if (($CONFIG['dbpassword'] ?? null) === $p) { echo "unchanged\n"; exit(0); }
+      $CONFIG['dbpassword'] = $p;
+      $t = $f . '.ansible-tmp';
+      if (file_put_contents($t, "<?php\n\$CONFIG = " . var_export($CONFIG, true) . ";\n") === false) { exit(1); }
+      chmod($t, fileperms($f) & 0777);
+      rename($t, $f) or exit(1);
+      echo "updated\n";
+  register: nc_dbpw_sync
+  changed_when: "'updated' in nc_dbpw_sync.stdout"
+  when:
+    - nc_installed_check.rc == 0
+    - not ansible_check_mode
+
+# OPcache runs with validate_timestamps=0: the running PHP keeps the old
+# config.php until the pod restarts. notify_push reads config.php only at
+# start.
+- name: Nextcloud | Restart after a DB password change
+  ansible.builtin.command: >-
+    k3s kubectl rollout restart deployment/{{ item }} --namespace nextcloud
+  loop: "{{ ['nextcloud'] + (['notify-push'] if nextcloud_notify_push_enabled | bool else []) }}"
+  register: nc_dbpw_restart
+  changed_when: true
+  # notify-push may not exist yet when it is enabled in the same run
+  failed_when: nc_dbpw_restart.rc != 0 and 'NotFound' not in nc_dbpw_restart.stderr
+  when: nc_dbpw_sync is changed
+
+- name: Nextcloud | Wait for the restart after a DB password change
+  ansible.builtin.command: >-
+    k3s kubectl rollout status deployment/nextcloud --namespace nextcloud --timeout=300s
+  changed_when: false
+  when: nc_dbpw_sync is changed

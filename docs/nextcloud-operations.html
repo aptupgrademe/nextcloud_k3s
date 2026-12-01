@@ -2558,6 +2558,13 @@ Both verified 2026-09-14.</p>
   never run. And <code>skip_name_resolve = 1</code> ends the futile reverse-DNS lookups on every
   pod connection (25 warnings in two hours).
 </p>
+<p>
+  <strong>Changing the database password:</strong> set a new <code>nextcloud_pass</code> in the vault and run the
+  playbook (<code>-l &lt;host&gt;</code>, check mode first). <code>next_mariadb</code> sets it in the database,
+  <code>next_k3s_deploy</code> copies it into <code>config.php</code> and restarts Nextcloud (and notify_push).
+  Until 2026-12-01 only the Secret changed: the database and <code>config.php</code> kept the old password.
+  Expect an outage of about one rollout.
+</p>
 
 <h3>Login protection: SSH login alarm and two-factor sign-in</h3>
 <p>

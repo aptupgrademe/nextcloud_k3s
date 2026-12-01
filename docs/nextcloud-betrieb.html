@@ -2582,6 +2582,13 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   <code>mysql_secure_installation</code>. Und <code>skip_name_resolve = 1</code> beendet die
   vergeblichen Reverse-DNS-Abfragen für jede Pod-Verbindung (25 Warnungen in zwei Stunden).
 </p>
+<p>
+  <strong>Datenbank-Passwort wechseln:</strong> neues <code>nextcloud_pass</code> im Vault setzen und das Playbook
+  laufen lassen (<code>-l &lt;host&gt;</code>, zuerst im Check-Modus). <code>next_mariadb</code> setzt es in der
+  Datenbank, <code>next_k3s_deploy</code> trägt es in <code>config.php</code> ein und startet Nextcloud (und
+  notify_push) neu. Bis 2026-12-01 änderte sich nur das Secret: Datenbank und <code>config.php</code> behielten das
+  alte Passwort. Ausfall etwa für die Dauer eines Rollouts.
+</p>
 
 <h3>Anmeldeschutz: SSH-Login-Alarm und Zwei-Faktor-Anmeldung</h3>
 <p>
