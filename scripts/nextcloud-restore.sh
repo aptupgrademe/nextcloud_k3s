@@ -18,6 +18,10 @@
 #   3. ansible-playbook nextcloud-k3s.yml --limit <env>
 #      (re-applies occ settings: trusted_domains, WOPI, app config)
 #
+# Backup and restore copy no device/special files and no setuid/setgid bits
+# (--no-D --chmod=ug-s, security review M7). After the restore, occ
+# integrity:check-core shows whether the restored code matches the release.
+#
 # What is NOT restored:
 #   - Redis cache (ephemeral, rebuilt automatically)
 #   - Let's Encrypt certificates (reissued automatically by cert-manager)
@@ -106,12 +110,12 @@ $SSH_CMD "k3s kubectl wait pod \
   --for=delete --timeout=60s" 2>/dev/null || true
 
 echo "[3/8] Transferring app files to $REMOTE_WWW_DIR ..."
-rsync -a --delete --exclude "data/" \
+rsync -a --no-D --chmod=ug-s --delete --exclude "data/" \
   -e "$RSYNC_E" \
   "$BACKUP_DIR/www/" "$REMOTE_USER@$REMOTE_HOST:$REMOTE_WWW_DIR/"
 
 echo "[4/8] Transferring user data to $REMOTE_DATA_DIR ..."
-rsync -a --delete \
+rsync -a --no-D --chmod=ug-s --delete \
   -e "$RSYNC_E" \
   "$BACKUP_DIR/data/" "$REMOTE_USER@$REMOTE_HOST:$REMOTE_DATA_DIR/"
 
@@ -135,6 +139,23 @@ $SSH_CMD "$OCC maintenance:data-fingerprint"
 $SSH_CMD "$OCC files:scan --all"
 $SSH_CMD "k3s kubectl scale deployment/notify-push -n $NAMESPACE --replicas=1" || true
 $SSH_CMD "k3s kubectl patch cronjob/nextcloud-cron -n $NAMESPACE -p '{\"spec\":{\"suspend\":false}}'"
+
+# Security review M7 (2026-12-01): the code comes back from the backup, so a
+# web shell in it would come back too. Nextcloud's own signature check shows
+# every file that differs from the release (same check as the nightly
+# nextcloud-integrity-check on the host). Not fatal - read the output.
+echo ""
+echo "Integrity check of the restored code (empty = clean):"
+INTEGRITY="$($SSH_CMD "$OCC integrity:check-core" 2>&1 || true)"
+if [[ -n "$INTEGRITY" ]]; then
+  echo "$INTEGRITY"
+  echo ""
+  echo "WARNING: the restored code differs from the Nextcloud release (see above)."
+  echo "Check the listed files before using the instance; changed .php files that no"
+  echo "update explains can be a web shell from before the backup."
+else
+  echo "  core: clean"
+fi
 
 echo ""
 echo "Restore complete."

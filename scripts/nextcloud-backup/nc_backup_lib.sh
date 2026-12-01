@@ -60,13 +60,18 @@ for i in $(seq 1 90); do
     sleep 10
 done
 
-# -rlptD statt -a: als normaler Benutzer lassen sich Besitzer (www-data) nicht
+# -rlpt statt -a: als normaler Benutzer lassen sich Besitzer (www-data) nicht
 # setzen. Beim Restore wieder auf www-data (33) setzen. Exit 24 ("Dateien
 # während der Übertragung verschwunden") ist im laufenden Betrieb normal.
+# Seit 2026-12-01 (Sicherheitsreview M7): keine Geräte- und Spezialdateien
+# (vorher -D) und kein setuid/setgid-Bit auf dem Backup-Rechner (--chmod=ug-s).
+# Nextcloud braucht beides nicht; wer auf der Instanz root ist, soll darüber
+# nicht auf den Backup-Rechner springen. Das Backup-Ziel zusätzlich mit
+# nosuid,nodev,noexec einhängen (README).
 sync_dir() {
     local src=$1 dst=$2
     log "rsync $src -> $dst ..."
-    rsync -rlptD --delete --delete-delay --partial --numeric-ids -h --stats \
+    rsync -rlpt --no-D --chmod=ug-s --delete --delete-delay --partial --numeric-ids -h --stats \
         -e "$SSH" "$TARGET:$src/" "$dst/" | grep -E "^(Number of (regular )?files|Total transferred|Total file size|Number of deleted)"
     local rc=${PIPESTATUS[0]}
     [ "$rc" -eq 0 ] || [ "$rc" -eq 24 ] || fail "rsync $src (Exit $rc)"

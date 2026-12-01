@@ -82,15 +82,42 @@ source would record everything as deleted).
 B=/data/backup/nextcloud-data/prod-a          # or an older state from rdiff:
 # rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /tmp/prod-a-3d
 ssh root@HOST 'k3s kubectl scale deploy/nextcloud -n nextcloud --replicas=0'
-rsync -a --delete $B/www/  root@HOST:/srv/nextcloud-www/
-rsync -a --delete $B/data/ root@HOST:/data/
+rsync -a --no-D --chmod=ug-s --delete $B/www/  root@HOST:/srv/nextcloud-www/
+rsync -a --no-D --chmod=ug-s --delete $B/data/ root@HOST:/data/
 ssh root@HOST 'chown -R 33:33 /srv/nextcloud-www /data'
 zcat $B/db/<db>_<latest>.sql.gz | ssh root@HOST 'mysql <db>'
 ssh root@HOST 'k3s kubectl scale deploy/nextcloud -n nextcloud --replicas=1'
 # then, as www-data in the nextcloud-fpm container:
 #   occ maintenance:data-fingerprint && occ files:scan --all
+#   occ integrity:check-core      (empty = the restored code is the release)
 ```
 
 The backup copies are owned by the backup user (owners can't be kept without
 root), hence the `chown` to www-data (33). On a native install use
 `/var/www/html/nextcloud` for www and restart PHP-FPM instead of scaling.
+
+## Security (since 2026-12-01, security review M1/M7)
+
+- **No device files, no setuid bits.** `nc_backup_lib.sh` copies with
+  `-rlpt --no-D --chmod=ug-s`: whoever is root on an instance cannot plant a
+  setuid binary or a device node on the backup machine. Mount the backup
+  target with `nosuid,nodev,noexec` as well (fstab of the backup machine).
+  The live copies on the backup machines must be updated by hand.
+- **The restore brings the code back.** A web shell in `www/` returns with it,
+  so `scripts/nextcloud-restore.sh` runs `occ integrity:check-core` at the end
+  and prints a warning if the code differs from the release.
+- **Backup key gate (prepared, not active).** The backup machines log in as
+  root with an unrestricted key. `common_ssh` can install
+  `/usr/local/sbin/backup-gate` (`ssh_backup_gate_enabled: true`), a forced
+  command that allows only what `nc_backup_lib.sh` sends: read-only rsync of
+  the www and data paths, the dump of the listed database, the success stamp
+  and `true`. The key line in `ssh_root_authorized_keys` then reads
+  `restrict,from="<backup address>",command="/usr/local/sbin/backup-gate" ssh-ed25519 AAAA... backup`.
+  Refused requests are logged: `journalctl -t backup-gate`. Test with one
+  backup run (and one `nc_rdiff.sh` run if it uses the same key) before
+  switching it on for production. `nextcloud-restore.sh` cannot run through
+  the gate: it needs an admin key, not the backup key.
+- **Off-site copies unencrypted.** The dumps and `config.php` hold every
+  secret of the instance. Copies that leave the house belong in an encrypted
+  repository (restic or borg, key not on the NAS).
+
