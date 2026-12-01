@@ -18,6 +18,15 @@ controller:
   defaultTLS:
     secret: "ingress-nginx/ingress-default-tls"
 
+{% if ingress_rbac_restricted | bool %}
+  # Only the namespaces with Ingresses (review M3, 2026-12-01): the controller
+  # watches Ingresses there and reads Secrets only there and in its own
+  # namespace (default TLS certificate). The RBAC that matches comes from
+  # tasks/nginx_ingress.yml (ingress-nginx-rbac.yml.j2), not from the chart.
+  watchNamespace: "{{ ingress_watch_namespaces | join(',') }}"
+  watchSecretNamespace: "{{ (ingress_watch_namespaces + ['ingress-nginx']) | join(',') }}"
+
+{% endif %}
   # Allow server-snippets and location-snippets on Ingress resources.
   # Used for rate-limiting location blocks and security headers.
   enableSnippets: true
@@ -167,4 +176,11 @@ controller:
   - name: admin-geo
     mountPath: /etc/nginx/admin-geo
     readOnly: true
+{% endif %}
+{% if ingress_rbac_restricted | bool %}
+
+# RBAC comes from tasks/nginx_ingress.yml (ingress-nginx-rbac.yml.j2) with
+# Secrets limited to the watched namespaces - review M3, 2026-12-01.
+rbac:
+  create: false
 {% endif %}

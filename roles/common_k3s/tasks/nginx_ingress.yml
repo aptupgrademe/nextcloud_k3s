@@ -123,6 +123,46 @@
     name: nginx-stable
     repo_url: https://helm.nginx.com/stable
 
+# Restricted RBAC (ingress_rbac_restricted, since 2026-12-01, review M3). The
+# chart's ClusterRole lets the controller - internet-facing, hostNetwork -
+# read every Secret of the cluster (DB, admin, SMTP, Valkey passwords, TLS
+# keys); watchNamespace does not change that. So: render the chart's own RBAC
+# for exactly this chart version, take "secrets" out of the ClusterRole, add
+# a Role for Secrets in the watched namespaces, apply under own names, THEN
+# let Helm drop its RBAC (rbac.create: false in the values). helm template
+# fetches the chart from the repository URL (no repo cache needed) and only
+# renders - nothing reaches the cluster in that step.
+- name: ingress-nginx | Render the chart's RBAC for this chart version (read-only)
+  ansible.builtin.command:
+    cmd: >-
+      helm template ingress-nginx nginx-ingress
+      --repo https://helm.nginx.com/stable --version {{ ingress_nginx_chart_version }}
+      --namespace ingress-nginx --values /dev/stdin
+      --set rbac.create=true --set rbac.clusterrole.create=true
+      --show-only templates/clusterrole.yaml
+      --show-only templates/clusterrolebinding.yaml
+      --show-only templates/controller-role.yaml
+    stdin: "{{ lookup('ansible.builtin.template', 'ingress-nginx-values.yml.j2') }}"
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: ingress_rbac_render
+  changed_when: false
+  check_mode: false   # renders only, also runs in --check
+  when: ingress_rbac_restricted | bool
+
+- name: ingress-nginx | Apply the restricted RBAC (no cluster-wide Secret access)
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_kubeconfig }}"
+    state: present
+    apply: true
+    definition: "{{ item }}"
+  loop: "{{ lookup('ansible.builtin.template', 'ingress-nginx-rbac.yml.j2') | ansible.builtin.from_yaml_all | select | list }}"
+  loop_control:
+    label: "{{ item.kind }}/{{ item.metadata.namespace | default('') }}/{{ item.metadata.name }}"
+  vars:
+    ingress_rbac_chart: "{{ ingress_rbac_render.stdout | ansible.builtin.from_yaml_all | select | list }}"
+  when: ingress_rbac_restricted | bool
+
 # Only upgrades when chart version or values differ from the deployed release
 # (see cert_manager.yml) - the old "helm upgrade --install" was "changed" on
 # every run. Values are rendered in memory, no temp file on the host.

@@ -1,0 +1,76 @@
+{# RBAC of the ingress controller without cluster-wide Secret access (since
+   2026-12-01, security review M3; ingress_rbac_restricted). Input:
+   ingress_rbac_chart = the chart's own ClusterRole, ClusterRoleBinding and
+   Role, rendered by "helm template" for the pinned chart version
+   (tasks/nginx_ingress.yml) - so a chart upgrade brings its new rules along.
+   Changed: "secrets" is taken out of the ClusterRole; the controller reads
+   Secrets only in its own namespace (the chart's Role, kept as it is) and
+   in ingress_watch_namespaces (Role below). Own names (suffix -restricted):
+   they exist before the chart's objects disappear (rbac.create: false), so
+   the controller is never without permissions. #}
+{% set cr = ingress_rbac_chart | selectattr('kind', 'equalto', 'ClusterRole') | first %}
+{% set crb = ingress_rbac_chart | selectattr('kind', 'equalto', 'ClusterRoleBinding') | first %}
+{% set role = ingress_rbac_chart | selectattr('kind', 'equalto', 'Role') | first %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ingress-nginx-restricted
+rules:
+{% for r in cr.rules %}
+{% set res = r.resources | default([]) | reject('equalto', 'secrets') | list %}
+{% if res | length > 0 %}
+- {{ r | combine({'resources': res}) | to_json }}
+{% endif %}
+{% endfor %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ingress-nginx-restricted
+subjects: {{ crb.subjects | to_json }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ingress-nginx-restricted
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ingress-nginx-restricted
+  namespace: ingress-nginx
+rules: {{ role.rules | to_json }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ingress-nginx-restricted
+  namespace: ingress-nginx
+subjects: {{ crb.subjects | to_json }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ingress-nginx-restricted
+{% for ns in ingress_watch_namespaces %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ingress-nginx-secrets
+  namespace: {{ ns }}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ingress-nginx-secrets
+  namespace: {{ ns }}
+subjects: {{ crb.subjects | to_json }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ingress-nginx-secrets
+{% endfor %}

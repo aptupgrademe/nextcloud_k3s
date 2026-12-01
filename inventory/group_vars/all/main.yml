@@ -85,6 +85,15 @@ ingress_admin_geo_dir: /srv/ingress-admin-geo
 # On whenever the SSH country filter is configured (fw_ssh_geo_countries).
 ingress_admin_geo_enabled: "{{ fw_ssh_geo_countries | default([]) | length > 0 }}"
 
+# Ingress controller RBAC without cluster-wide Secret access (since
+# 2026-12-01, security review M3; common_k3s tasks/nginx_ingress.yml). The
+# controller - internet-facing, hostNetwork - could read every Secret of the
+# cluster. Now it watches Ingresses and reads Secrets only in these
+# namespaces (plus its own, for the default TLS certificate).
+# false = the chart's RBAC again.
+ingress_rbac_restricted: true
+ingress_watch_namespaces: [nextcloud]
+
 # Grafana through the ingress at https://<nextcloud_hostname>/grafana/ (until
 # 2026-12-01) or only through an SSH tunnel (owner decision 2026-12-01,
 # security review M4). On the Nextcloud hostname, Grafana shared the origin
