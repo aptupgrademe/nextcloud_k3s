@@ -59,8 +59,11 @@ k3s_selinux_repo_gpgkey: "{{ 'https://rpm-testing.rancher.io/public.key' if os_i
 os_dnf_plugin_dir: "/usr/lib/python{{ '3.12' if os_is_el10 | bool else '3.9' }}/site-packages/dnf-plugins"
 
 # --- ClamAV signature updater (common_clamav) ---
-# EPEL 9 calls the freshclam package clamav-update, EPEL 10 clamav-freshclam.
-# The service (clamav-freshclam) and /etc/freshclam.conf are the same.
+# The package is clamav-freshclam in EPEL 9 and in EPEL 10; clamav-update is
+# its former name, which both still provide as an alias (checked 2026-12-01).
+# EL9 keeps asking for the old name (resolves through the alias, nothing
+# changes there), EL10 uses the real one. The service (clamav-freshclam) and
+# /etc/freshclam.conf are the same.
 clamav_freshclam_package: "{{ 'clamav-freshclam' if os_is_el10 | bool else 'clamav-update' }}"
 
 # --- SELinux file contexts of own modules (.fc) ---

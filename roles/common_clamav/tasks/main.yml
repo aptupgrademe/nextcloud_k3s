@@ -33,7 +33,7 @@
   ansible.builtin.dnf:
     name:
       - clamav
-      - "{{ clamav_freshclam_package }}"   # clamav-update (EL9) / clamav-freshclam (EL10)
+      - "{{ clamav_freshclam_package }}"   # clamav-freshclam; EL9 asks for it by its old name clamav-update (os.yml)
     state: present
 
 
