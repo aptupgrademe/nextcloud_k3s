@@ -96,6 +96,10 @@
   changed_when: false
   when: nc_apply.changed
 
+- name: Nextcloud | Old pod gone after the rollout
+  ansible.builtin.include_tasks: wait_old_pods_gone.yml
+  when: nc_apply.changed
+
 # After a Recreate rollout (new image) the Deployment goes back to
 # RollingUpdate, so the next run - and the drift check - finds the strategy
 # the template renders then. Changes no pod: the strategy is not part of the
@@ -174,4 +178,8 @@
   ansible.builtin.command: >-
     k3s kubectl rollout status deployment/nextcloud --namespace nextcloud --timeout=300s
   changed_when: false
+  when: nc_dbpw_sync is changed
+
+- name: Nextcloud | Old pod gone after the restart
+  ansible.builtin.include_tasks: wait_old_pods_gone.yml
   when: nc_dbpw_sync is changed

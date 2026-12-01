@@ -121,6 +121,11 @@
                     + (image_refresh_rebuilt.keys() | list | difference(restart_order) | sort) }}"
           changed_when: false
 
+        # occ below runs via deployment/nextcloud: only once the old pod is gone
+        - name: Update | Old Nextcloud pod gone
+          ansible.builtin.include_tasks: roles/next_k3s_deploy/tasks/wait_old_pods_gone.yml
+          when: "'nextcloud' in image_refresh_rebuilt"
+
         # ---------------------------------------------------------------------
         # 2. occ upgrade runs automatically on pod start, but we call it
         #    explicitly here as a safety net in case the entrypoint skipped it.
@@ -202,6 +207,10 @@
           ansible.builtin.command: k3s kubectl rollout status deployment/nextcloud --namespace {{ nc_ns }} --timeout=300s
           when: occ_upgrade is changed or app_update is changed
           changed_when: false
+
+        - name: Update | Old Nextcloud pod gone after the second rollout
+          ansible.builtin.include_tasks: roles/next_k3s_deploy/tasks/wait_old_pods_gone.yml
+          when: occ_upgrade is changed or app_update is changed
 
         # ---------------------------------------------------------------------
         # 4. Post-check: the same health conditions as before the update

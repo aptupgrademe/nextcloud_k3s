@@ -1,0 +1,18 @@
+---
+# Wait until no Nextcloud pod is terminating any more. "rollout status" returns
+# as soon as the new pod is ready; the old one stays listed (Terminating) for
+# up to its grace period, and "kubectl exec deployment/nextcloud" or
+# items[0] could still land in it - an occ app:update aborted mid-unpack, or
+# "pods ... not found" (prod-b 2026-11-30, review K2 2026-12-01). With
+# replicas: 1 the Deployment then has exactly one pod, so every later exec
+# reaches the new one. Included after each rollout (role and
+# nextcloud-update.yml).
+- name: Nextcloud | Wait until the old pod is gone
+  ansible.builtin.command:
+    argv: [k3s, kubectl, get, pod, --namespace, nextcloud, -l, app=nextcloud,
+           -o, "jsonpath={range .items[?(@.metadata.deletionTimestamp)]}{.metadata.name} {end}"]
+  register: nc_terminating
+  changed_when: false
+  retries: 45
+  delay: 2
+  until: nc_terminating.stdout | trim | length == 0
