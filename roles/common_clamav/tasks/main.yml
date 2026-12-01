@@ -110,7 +110,21 @@
       SCAN_LOG="/var/log/clamav/nextcloud-scan.log"
       SCAN_DIR="{{ clamav.scan_dir }}"
 
-      nice -n 19 ionice -c3 clamscan --recursive --infected --no-summary \
+      # The scan runs in a throwaway sandboxed unit as uid 33 (the owner of
+      # the data, from the pod) and not as root: users and share uploaders
+      # choose what the parsers read, and a parser bug must not become root
+      # on the host (found 2026-12-01, review N4). The signatures are 0640
+      # clamupdate, hence the supplementary group. Writes nothing; the
+      # output comes back over the pipe.
+      systemd-run --wait --pipe --quiet --collect \
+        -p User=33 -p Group=33 -p SupplementaryGroups=clamupdate \
+        -p NoNewPrivileges=yes -p PrivateNetwork=yes -p PrivateTmp=yes \
+        -p PrivateDevices=yes -p ProtectSystem=strict -p ProtectHome=yes \
+        -p ProtectKernelTunables=yes -p ProtectKernelModules=yes \
+        -p ProtectControlGroups=yes -p RestrictSUIDSGID=yes \
+        -p CapabilityBoundingSet= -p SystemCallFilter=@system-service \
+        -p Nice=19 -p IOSchedulingClass=idle \
+        clamscan --recursive --infected --no-summary \
         --max-filesize=200M --max-scansize=200M \
       {% for d in clamav.exclude_dirs %}
         --exclude-dir='{{ d }}' \
