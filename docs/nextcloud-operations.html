@@ -2428,6 +2428,11 @@ Both verified 2026-09-14.</p>
     <td><code>sysctl kernel.kptr_restrict</code>; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- sh -c 'tr "\0" "\n" &lt; /proc/1/environ | grep -c REDIS_HOST_PASSWORD='</code> = 0</td>
     <td>Per commit (git history)</td>
   </tr>
+  <tr>
+    <td><strong>Code read-only in the pod (prepared, off)</strong> (<code>nextcloud_code_readonly</code>, branch <code>review-fixes-2026-12-01-h1-readonly</code>): nextcloud-fpm and the cron pods mount the code read-only, only <code>config/</code>, <code>custom_apps/</code> and the entrypoint's lock file stay writable. New image versions are copied by the init container <code>nextcloud-code-sync</code> (entrypoint with <code>NEXTCLOUD_UPDATE=1</code>, then <code>occ upgrade</code>); <code>nextcloud-update.yml</code> runs <code>occ app:update --all</code> in the Job <code>nextcloud-maintenance</code> with write access.</td>
+    <td>Test server: <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- touch /var/www/html/x.php</code> = "Read-only file system"; login, upload, Collabora, cron jobs; an update probe (patch version bump: init container log shows "Upgrading", then the pod starts) and an app update via <code>nextcloud-update.yml</code></td>
+    <td><code>nextcloud_code_readonly: false</code>, run next_k3s_deploy</td>
+  </tr>
 </table>
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>

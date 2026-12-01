@@ -2451,6 +2451,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>sysctl kernel.kptr_restrict</code>; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- sh -c 'tr "\0" "\n" &lt; /proc/1/environ | grep -c REDIS_HOST_PASSWORD='</code> = 0</td>
     <td>Je Commit (Git-Historie)</td>
   </tr>
+  <tr>
+    <td><strong>Code im Pod schreibgeschützt (vorbereitet, aus)</strong> (<code>nextcloud_code_readonly</code>, Branch <code>review-fixes-2026-12-01-h1-readonly</code>): nextcloud-fpm und die Cron-Pods hängen den Code schreibgeschützt ein, nur <code>config/</code>, <code>custom_apps/</code> und die Lock-Datei des Entrypoints bleiben beschreibbar. Neue Image-Versionen kopiert der Init-Container <code>nextcloud-code-sync</code> (Entrypoint mit <code>NEXTCLOUD_UPDATE=1</code>, danach <code>occ upgrade</code>); <code>nextcloud-update.yml</code> führt <code>occ app:update --all</code> im Job <code>nextcloud-maintenance</code> mit Schreibrecht aus.</td>
+    <td>Testserver: <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- touch /var/www/html/x.php</code> = „Read-only file system“; Anmeldung, Upload, Collabora, Cron-Jobs; eine Update-Probe (Patch-Version anheben: das Log des Init-Containers zeigt „Upgrading“, danach startet der Pod) und ein App-Update über <code>nextcloud-update.yml</code></td>
+    <td><code>nextcloud_code_readonly: false</code>, next_k3s_deploy laufen lassen</td>
+  </tr>
 </table>
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>
