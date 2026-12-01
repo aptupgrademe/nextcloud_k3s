@@ -2,6 +2,7 @@
 # Pod contains two containers:
 #   nextcloud-fpm  – PHP-FPM (port 9000)
 #   nginx          – Nginx sidecar (port 80), serves static files and proxies PHP
+{% set nc_ro = (nextcloud_code_readonly | bool) and (nc_installed_check.rc | default(1) == 0) %}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -80,6 +81,43 @@ spec:
           mountPath: /var/www/html
         - name: nextcloud-data
           mountPath: /data
+{% if nc_ro %}
+      # -------------------------------------------------------------------
+      # Init container: the only writer of the code (nextcloud_code_readonly,
+      # security review H1 step 2). The image entrypoint with
+      # NEXTCLOUD_UPDATE=1 does what it otherwise does in nextcloud-fpm:
+      # compare the image version with version.php, copy the new code and
+      # run occ upgrade - then "true" ends it. Same version: nothing copied.
+      # occ reads DB and Valkey credentials from config.php/redis.config.php,
+      # no env needed (the instance is installed, see nc_ro).
+      # -------------------------------------------------------------------
+      - name: nextcloud-code-sync
+        image: {{ nextcloud_image_fpm }}
+        command: ["/entrypoint.sh", "true"]
+        env:
+        - name: NEXTCLOUD_UPDATE
+          value: "1"
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+            add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE, FOWNER]
+          seccompProfile:
+            type: RuntimeDefault
+        volumeMounts:
+        - name: nextcloud-www
+          mountPath: /var/www/html
+        - name: nextcloud-data
+          mountPath: /var/www/html/data
+        - name: custom-config
+          mountPath: /var/www/html/config/custom.config.php
+          subPath: custom.config.php
+        - name: redis-config
+          mountPath: /var/www/html/config/redis.config.php
+          subPath: redis-config-php
+        - name: tmp
+          mountPath: /tmp
+{% endif %}
 
       containers:
       # -------------------------------------------------------------------
@@ -204,6 +242,18 @@ spec:
         volumeMounts:
         - name: nextcloud-www
           mountPath: /var/www/html
+{% if nc_ro %}
+          readOnly: true
+        # Writable inside the read-only code (nextcloud_code_readonly): the
+        # configuration, app-store apps, and the lock file the entrypoint
+        # opens for writing on every start (flock).
+        - name: nextcloud-www-config
+          mountPath: /var/www/html/config
+        - name: nextcloud-www-custom-apps
+          mountPath: /var/www/html/custom_apps
+        - name: nextcloud-init-lock
+          mountPath: /var/www/html/nextcloud-init-sync.lock
+{% endif %}
         - name: nextcloud-data
           mountPath: /var/www/html/data
         - name: custom-config
@@ -380,6 +430,20 @@ spec:
         hostPath:
           path: {{ nextcloud_data_dir }}
           type: DirectoryOrCreate
+{% if nc_ro %}
+      - name: nextcloud-www-config
+        hostPath:
+          path: {{ nextcloud_k3s_www_dir }}/config
+          type: Directory
+      - name: nextcloud-www-custom-apps
+        hostPath:
+          path: {{ nextcloud_k3s_www_dir }}/custom_apps
+          type: Directory
+      - name: nextcloud-init-lock
+        hostPath:
+          path: {{ nextcloud_k3s_www_dir }}/nextcloud-init-sync.lock
+          type: File
+{% endif %}
       - name: nginx-config
         configMap:
           name: nextcloud-nginx-config

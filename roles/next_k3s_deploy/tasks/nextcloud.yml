@@ -46,6 +46,29 @@
   failed_when: false
   check_mode: false   # read-only query, also runs in --check
 
+# nextcloud_code_readonly (group_vars): the read-only code mount needs the
+# entrypoint's lock file and the two writable directories to exist on the
+# host - a bind mount cannot create its mount point inside a read-only mount.
+# access/modification_time preserve: no "changed" on every run.
+- name: Nextcloud | Lock file and writable directories for the read-only code mount
+  ansible.builtin.file:
+    path: "{{ nextcloud_k3s_www_dir }}/{{ item.path }}"
+    state: "{{ item.state }}"
+    owner: "33"
+    group: "33"
+    mode: "{{ item.mode | default(omit) }}"
+    access_time: "{{ 'preserve' if item.state == 'touch' else omit }}"
+    modification_time: "{{ 'preserve' if item.state == 'touch' else omit }}"
+  loop:
+    - { path: nextcloud-init-sync.lock, state: touch, mode: "0644" }
+    - { path: custom_apps, state: directory }
+    - { path: config, state: directory }
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - nextcloud_code_readonly | bool
+    - nc_installed_check.rc == 0
+
 - name: Nextcloud | Apply Deployment + Service
   kubernetes.core.k8s:
     kubeconfig: "{{ k3s_kubeconfig }}"

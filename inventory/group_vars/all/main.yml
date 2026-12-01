@@ -61,6 +61,19 @@ k3s_nodeport_scrape_ip: "{{ server_ipv4 if (k3s_kube_proxy_nftables | bool) else
 # HostPath directory for Nextcloud application files (PHP, apps, config, themes).
 nextcloud_k3s_www_dir: /srv/nextcloud-www
 
+# Code read-only in the running pod (security review H1 step 2, prepared
+# 2026-12-01, OFF until tested). true = nextcloud-fpm and the cron pods mount
+# nextcloud_k3s_www_dir read-only; only config/ and custom_apps/ stay
+# writable, plus the entrypoint's lock file. A web shell written through a
+# PHP bug can then no longer land next to the code. Who still writes code:
+#   - the init container nextcloud-code-sync (image entrypoint with
+#     NEXTCLOUD_UPDATE=1): copies a new image version into the volume and runs
+#     occ upgrade before nextcloud-fpm starts - a no-op at the same version;
+#   - the Job nextcloud-maintenance (nextcloud-update.yml): occ app:update.
+# Only on an installed instance (config.php says installed); a new install
+# runs writable once.
+nextcloud_code_readonly: false
+
 # fail2ban -> nftables: ONE set pair per jail, f2b_<name>4 / f2b_<name>6
 # (common_firewall creates the sets and the drop rules, common_fail2ban points
 # each jail's action at its own set). Until 2026-10-21 all jails shared
