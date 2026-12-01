@@ -1496,7 +1496,10 @@ systemd-run --wait --pipe -- dnf upgrade -y</code></pre>
       confines every SSH session — including Ansible's own connection — to a private
       mount namespace where <code>/usr/lib/modules</code> is masked as an empty
       read-only tmpfs. A plain <code>dnf upgrade -y</code> here always fails on kernel
-      packages with a misleading "not enough disk space" error. <code>systemd-run</code>
+      packages with a misleading "not enough disk space" error (Ansible works around
+      this by excluding <code>kernel*</code> from the automated upgrade task in
+      <code>next_packages</code>; security kernel updates still land daily via
+      <code>dnf-automatic</code>, which runs locally, not over SSH). <code>systemd-run</code>
       executes the command as a transient unit under PID&nbsp;1 instead, outside that
       sandbox. See <a href="#troubleshooting">Troubleshooting</a> for details.
     </p>
