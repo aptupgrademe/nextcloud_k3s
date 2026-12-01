@@ -64,8 +64,8 @@
   failed_when: false
   loop: "{{ monit_candidate_services }}"
 
-# Only monitor services that actually exist here, so the same role is safe on
-# both blog and nextcloud hosts (e.g. mysqld_exporter runs on nextcloud only).
+# Only monitor services that actually exist here, so the same list works on
+# EL9 and EL10 hosts (redis vs. valkey) and on hosts without a component.
 - name: Monit | Build the list of present services
   ansible.builtin.set_fact:
     monit_present_services: >-

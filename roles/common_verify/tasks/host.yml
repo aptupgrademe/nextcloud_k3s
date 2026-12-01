@@ -13,7 +13,6 @@
 #     ansible.builtin.import_role:
 #       name: common_verify
 #       tasks_from: host        # = tasks/host.yml
-# so the same checks run on both stacks without being written twice.
 # tasks_from picks a file other than tasks/main.yml (this role has none).
 #
 # The pattern of every task here ("collect, judge later"):

@@ -1,4 +1,4 @@
-"""Data presence check (common_verify, both stacks), run from stdin.
+"""Data presence check (common_verify), run from stdin.
 
 "Configured and running" missed two silent gaps: node_exporter lost its disk
 metrics for two days (a hidden SELinux denial) and alert rules without a

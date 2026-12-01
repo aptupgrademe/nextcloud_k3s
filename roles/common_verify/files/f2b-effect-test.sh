@@ -1,5 +1,5 @@
 #!/bin/bash
-# fail2ban effect test (common_verify, both stacks), run from stdin:
+# fail2ban effect test (common_verify), run from stdin:
 #   1. every filter matches a canned line in today's log format
 #      (containerd-prefixed ingress line / sshd journal line)
 #   2. per jail: ban a TEST-NET address (192.0.2.x / 2001:db8::x) -> it is in
