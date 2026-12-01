@@ -49,8 +49,15 @@ spec:
         # that profile restricts exactly the clone/unshare variants used for
         # namespace sandboxing, so it is not the safe freebie here that it is
         # for the other containers.
+        #
+        # NET_RAW alone is dropped (since 2026-12-01, review N8): raw sockets
+        # (ping, packet crafting/ARP spoofing on the pod network) play no part
+        # in document sandboxing. The full drop-ALL set still needs the test
+        # described above.
         securityContext:
           allowPrivilegeEscalation: false
+          capabilities:
+            drop: [NET_RAW]
         env:
         # Restrict to requests originating from our Nextcloud instance
         - name: aliasgroup1
