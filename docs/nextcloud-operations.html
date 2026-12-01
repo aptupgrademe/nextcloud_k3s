@@ -712,12 +712,13 @@ kubectl delete namespace nptest</code></pre>
   <strong>In <code>nextcloud</code>: Collabora in both directions, Nextcloud and notify_push since 2026-10-20</strong>
   Collabora parses arbitrary uploaded documents and has no legitimate DB/Redis
   access to lose, so it is restricted in both directions. The Nextcloud pod is
-  restricted on the way in only (ingress controller, Collabora’s WOPI calls,
-  the exporter scrape): its egress legitimately reaches the app store, push
-  and update servers, federated shares and external storages, which standard
-  NetworkPolicy cannot express without FQDN rules. notify_push is small and
-  predictable and has both directions. The <code>nextcloud-cron</code> pods are
-  not selected, so the startup race of the WordPress guide does not apply. (The blog has
+  restricted on the way in (ingress controller, Collabora’s WOPI calls,
+  the exporter scrape) and, since 2026-12-01, on the way out
+  (<code>nextcloud_egress_policy_enabled</code>): DNS, the host, Collabora, and the internet on the web and mail
+  ports - never the private ranges or the metadata service. The internet part cannot be narrower without FQDN rules
+  (app store, push, federation). notify_push is small and predictable and has both directions. The
+  <code>nextcloud-cron</code> pods get the same egress (<code>nextcloud-cron-netpol</code>) and therefore wait 5&nbsp;s
+  before <code>cron.php</code>: the startup race of the WordPress guide applies to them now. (The blog has
   its own policies for WordPress, MariaDB and Redis since 2026-08-20, see the
   WordPress operations guide (archived repository <code>www_k3s</code>).)
 </div>
@@ -839,7 +840,7 @@ kubectl delete namespace nptest</code></pre>
   <tr>
     <td><code>networkpolicy.yml.j2</code></td>
     <td>NetworkPolicies <code>collabora-netpol</code>, <code>nextcloud-netpol</code>, <code>notify-push-netpol</code>; <code>default-deny-all</code> in <code>default</code> (<code>k8s_default_ns_deny</code>)</td>
-    <td>Collabora: ingress and egress; Nextcloud pod: ingress only (ingress controller, Collabora WOPI, exporter scrape – egress stays open, no FQDN rules); notify_push: ingress from the ingress controller, egress DNS + host MariaDB/Redis/443 – enforced by K3s's network policy controller</td>
+    <td>Collabora: ingress and egress; Nextcloud pod: ingress (ingress controller, Collabora WOPI, exporter scrape) and since 2026-12-01 egress (DNS, host, Collabora, internet on web/mail ports, no private ranges); cron pods: the same egress (<code>nextcloud-cron-netpol</code>); <code>no-host-db</code> in cert-manager and kube-system; notify_push: ingress from the ingress controller, egress DNS + host MariaDB/Redis/443 – enforced by K3s's network policy controller</td>
   </tr>
 </table>
 </section>
@@ -1142,7 +1143,10 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <p>
   The monitoring stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + php-fpm_exporter, plus Loki/Alloy for logs)
   runs partly as host services, partly as sidecar containers in the Nextcloud K3s pod.
-  Grafana is accessible via K3s ingress on the Nextcloud hostname under <code>/grafana/</code>.
+  Since 2026-12-01 Grafana is reachable only through an SSH tunnel:
+  <code>ssh -N -L 3000:127.0.0.1:3000 -p &lt;ssh port&gt; root@&lt;host&gt;</code>, then
+  <code>http://localhost:3000/grafana/</code> (<code>grafana_ingress_enabled</code>; until then via K3s ingress on the
+  Nextcloud hostname under <code>/grafana/</code>, see Security).
 </p>
 
 <div class="callout callout-warn">
@@ -1170,7 +1174,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <div class="card-grid">
   <div class="card">
     <div class="label">Grafana</div>
-    <div class="value"><code>https://nextcloud.*/grafana/</code></div>
+    <div class="value"><code>http://localhost:3000/grafana/</code> (SSH tunnel)</div>
     <p style="margin-top:8px;font-size:13px;color:var(--muted)">
       Dashboards: Node Exporter Full (1860), MySQL Overview (7362), PHP-FPM (25545), Container-Ressourcen (our own, since 2026-10-19), fail2ban – Bans (Loki, since 2026-10-21)<br>
       Login: Grafana admin password from vault.yml
@@ -2346,6 +2350,86 @@ Both verified 2026-09-14.</p>
   </tr>
 </table>
 
+<h3>Security changes of 2026-12-01: what changed, how to check, how to switch back</h3>
+<p>
+  From the security review of 2026-12-01 (owner decisions). <strong>Test server first, then one production host after the
+  other</strong>; every row names its switch. After a <code>--tags</code> run, also run
+  <code>--tags common_rkhunter,common_aide_refresh</code>.
+</p>
+<table>
+  <tr><th>Change (switch)</th><th>How to check</th><th>Back</th></tr>
+  <tr>
+    <td><strong>journald keeps at most 15 days</strong> (<code>cis_journald_max_retention</code>, common_cis_hardening). The journal holds SSH login attempts and firewall drops with IP addresses; it was capped only by size (500&nbsp;MB).</td>
+    <td><code>systemd-analyze cat-config systemd/journald.conf | grep MaxRetention</code>; <code>journalctl --list-boots | head -3</code></td>
+    <td>Variable to another value, role run</td>
+  </tr>
+  <tr>
+    <td><strong>Time limit for every AIDE run, EL9 too</strong> (<code>aide_timeout_prefix</code>, <code>aide_runtime_max_opt</code> in <code>os.yml</code>): AlmaLinux 9.9 ships the same AIDE 0.19.2 that hung once on EL10.</td>
+    <td><code>crontab -l | grep aide</code> shows <code>timeout 1800</code></td>
+    <td>Empty strings in <code>os.yml</code></td>
+  </tr>
+  <tr>
+    <td><strong>AIDE: the 04:00 refresh keeps its report</strong> (<code>/usr/local/sbin/aide-nightly-update</code>). Before, everything changed between the midnight check and 04:00 became the baseline unseen. Now the report is kept 30 days in <code>/var/lib/aide/reports/</code>, and every change that rpm does not explain (no package owns the file, or <code>rpm -V</code> finds it different) is mailed, minus what the midnight check already mailed. Expected noise: <code>aide_update_report_ignore</code>, <code>aide_update_dnf_side_effects</code>.</td>
+    <td><code>ls /var/lib/aide/reports/</code> after a night; read the first reports on the test server for a week and extend the two lists</td>
+    <td>Old cron line from git history</td>
+  </tr>
+  <tr>
+    <td><strong>Monit only on a unix socket</strong> (<code>monit_httpd_socket</code>, mode 0600). The TCP port 2812 on localhost had no password: any local process could switch checks off.</td>
+    <td><code>monit summary</code> works; <code>ss -ltn | grep 2812</code> shows nothing</td>
+    <td>Old <code>set httpd port 2812</code> line in <code>monitrc.j2</code></td>
+  </tr>
+  <tr>
+    <td><strong>Loopback guard</strong> (<code>fw_lo_guard_*</code>, common_firewall): new connections to 2812, 3000, 3100, 9090, 9096, 12345 only from root and the users prometheus, grafana, loki, alloy. Shuts out the ingress controller (hostNetwork, uid&nbsp;101) from Loki and Prometheus. Not rendered while one of the users is missing (first run).</td>
+    <td><code>nft list chain inet filter output | grep LO-GUARD</code>; as nobody: <code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s 127.0.0.1:3100/ready</code> must fail; Grafana dashboards and Explore still show data; <code>journalctl -k | grep LO-GUARD</code> empty</td>
+    <td><code>fw_lo_guard_enabled: false</code></td>
+  </tr>
+  <tr>
+    <td><strong>Grafana only through an SSH tunnel</strong> (<code>grafana_ingress_enabled: false</code>). On the Nextcloud hostname Grafana shared the origin with Nextcloud. No <code>/grafana</code> ingress any more, Grafana listens on 127.0.0.1. Open it with <code>ssh -N -L 3000:127.0.0.1:3000 -p &lt;ssh port&gt; root@&lt;host&gt;</code> and <a href="http://localhost:3000/grafana/">http://localhost:3000/grafana/</a>; alert mails link there.</td>
+    <td><code>curl -sI https://&lt;host&gt;/grafana/</code> no longer reaches Grafana; <code>ss -ltn | grep 3000</code> shows 127.0.0.1</td>
+    <td><code>grafana_ingress_enabled: true</code>, run common_firewall, common_grafana, next_k3s_deploy</td>
+  </tr>
+  <tr>
+    <td><strong>Egress of the Nextcloud and cron pods</strong> (<code>nextcloud_egress_policy_enabled</code>, <code>nextcloud_egress_tcp_ports</code>): DNS, the host on 3306/6379/80/443, Collabora on 9980, the internet on 80, 443, 465, 587, 993 (+ <code>mail_smtpport</code>), never the private ranges or 169.254.169.254. The cron pods wait 5&nbsp;s before <code>cron.php</code> (policy startup race). Plus a forward-chain rule: no pod reaches 169.254.0.0/16.</td>
+    <td>App store (Apps page), push (desktop client notification), a test mail, open a document in Collabora, federation if used; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- curl -s -m 3 http://169.254.169.254/</code> must time out; cron jobs complete (<code>kubectl -n nextcloud get jobs</code>)</td>
+    <td><code>nextcloud_egress_policy_enabled: false</code>; extend <code>nextcloud_egress_tcp_ports</code> for an external storage on another port</td>
+  </tr>
+  <tr>
+    <td><strong>No MariaDB/Valkey from cert-manager and kube-system</strong> (<code>k8s_host_db_deny_namespaces</code>, policy <code>no-host-db</code>); the login jails of fail2ban no longer ignore the pod network.</td>
+    <td><code>kubectl get netpol -A</code>; certificate renewal: <code>kubectl get certificate -A</code> stays Ready; CoreDNS, metrics-server and kube-state-metrics metrics in Grafana</td>
+    <td>Empty list + <code>kubectl -n &lt;ns&gt; delete netpol no-host-db</code></td>
+  </tr>
+  <tr>
+    <td><strong>Ingress controller without cluster-wide Secret access</strong> (<code>ingress_rbac_restricted</code>, <code>ingress_watch_namespaces</code>). The chart's ClusterRole let it read every Secret. common_k3s renders the chart's RBAC with <code>helm template</code>, removes <code>secrets</code> and applies it under own names (<code>*-restricted</code>, Role <code>ingress-nginx-secrets</code> in <code>nextcloud</code>).</td>
+    <td><code>kubectl auth can-i list secrets -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-nginx-ingress</code> = no, the same for <code>-n nextcloud</code> = yes; site and Collabora reachable, certificates valid</td>
+    <td><code>ingress_rbac_restricted: false</code></td>
+  </tr>
+  <tr>
+    <td><strong>Kubernetes API audit log in Loki</strong> (<code>loki_k8s_audit_*</code>): job <code>k8s_audit</code>, two alert rules (exec/attach/port-forward by anyone but the admin kubeconfig; RBAC writes by anyone but the admin and K3s itself).</td>
+    <td>Explore: <code>{job="k8s_audit"}</code>; alert rules state "Normal" in Grafana</td>
+    <td><code>loki_k8s_audit_enabled: false</code></td>
+  </tr>
+  <tr>
+    <td><strong>Nightly integrity check of the code</strong> (<code>/usr/local/sbin/nextcloud-integrity-check</code>, 05:45, next_config): <code>occ integrity:check-core</code> and <code>integrity:check-app</code> for every enabled app; any output is mailed. Unsigned apps: <code>nextcloud_integrity_skip_apps</code>. The restore script runs the core check at its end.</td>
+    <td>Run it once by hand: no mail = clean; heartbeat <code>nextcloud_integrity</code> in Grafana</td>
+    <td>Remove the cron entry</td>
+  </tr>
+  <tr>
+    <td><strong>PHP entry points</strong>: the nginx sidecar runs only Nextcloud's entry points as PHP (rewrite in <code>nginx-cm.yml.j2</code>). A new Nextcloud release can add one; it then answers 404 until added. <code>nextcloud-update.yml</code> (step 5) probes the entry points after every update and compares the list with the admin manual's nginx example.</td>
+    <td>Summary task "PHP entry points - result" of the update run: all "none"</td>
+    <td>&ndash;</td>
+  </tr>
+  <tr>
+    <td><strong>SSH, prepared (inactive until set in host_vars)</strong>: <code>ssh_login_alert_known_keys</code> switches the login alarm to the journal (every accepted login with its key fingerprint, also without a terminal; known keys silent, a known key outside its <code>quiet_hours</code> is mailed); <code>ssh_root_authorized_keys</code> manages root's <code>authorized_keys</code> exclusively; <code>ssh_backup_gate_enabled</code> installs the forced command <code>backup-gate</code> for the backup key (scripts/nextcloud-backup/README.md). auditd mails every write to <code>/root/.ssh</code> (key <code>ssh_keys</code>) and logs <code>/etc/systemd/system</code> (<code>systemd_units</code>).</td>
+    <td>Structure: <code>inventory/host_vars/*/vars.yml.example</code>. Fingerprints: <code>ssh-keygen -lf key.pub</code>. Root keys only with the provider console open and a second session logged in</td>
+    <td>Remove the variables</td>
+  </tr>
+  <tr>
+    <td><strong>Smaller items</strong>: Valkey password not in lineinfile backups and not as env var in the pod (file), optional own exporter user (<code>redis_exporter_acl_password</code>); image policy as one anchored regex, ephemeral containers checked, busybox pinned with digest; sysctls <code>kptr_restrict=2</code>, <code>unprivileged_bpf_disabled=2</code>, <code>perf_event_paranoid=2</code>; Collabora without NET_RAW; MariaDB key with fingerprint; grafana.com dashboards and all downloaded binaries (Prometheus, exporters, K3s and its install.sh, Helm) pinned with SHA-256 in <code>versions.yml</code>; richdocuments is checked before it is enabled; backups copy no device files and no setuid bits (<code>--no-D --chmod=ug-s</code>).</td>
+    <td><code>sysctl kernel.kptr_restrict</code>; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- sh -c 'tr "\0" "\n" &lt; /proc/1/environ | grep -c REDIS_HOST_PASSWORD='</code> = 0</td>
+    <td>Per commit (git history)</td>
+  </tr>
+</table>
+
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
 <p>
   <code>collabora.&lt;domain&gt;</code> has to be reachable from the internet: when a document is opened, the user's
@@ -2377,11 +2461,10 @@ Both verified 2026-09-14.</p>
   2026-08-20 CIS/kube-bench hardening pass on the blog cluster and mirrored
   here. At that time the Nextcloud production hosts (<code>prod-a</code>, <code>prod-b</code>) were not
   active yet; every full <code>ansible-playbook nextcloud-k3s.yml</code> run applies them. Since 2026-10-20 the Nextcloud pod
-  has an ingress-only <code>nextcloud-netpol</code> and notify_push its own
-  policy; the <code>nextcloud-cron</code> pods are not selected, so the
-  wordpress-side "policy startup race" finding still does not apply. If a
-  policy restricting the cron pods' own egress is ever added, revisit that
-  finding (see the WordPress operations guide (archived repository <code>www_k3s</code>)'s WP-Cron section) first.
+  has <code>nextcloud-netpol</code> and notify_push its own
+  policy. Since 2026-12-01 the <code>nextcloud-cron</code> pods are selected by an egress policy, so the
+  wordpress-side "policy startup race" applies: their command starts with <code>sleep 5</code>, as wordpress-cron's
+  does (see the WordPress operations guide (archived repository <code>www_k3s</code>)'s WP-Cron section).
 </div>
 <div class="callout callout-info">
   <strong>OS-level CIS hardening also shared</strong>
@@ -2473,6 +2556,9 @@ Both verified 2026-09-14.</p>
 
 <h3>Login protection: SSH login alarm and two-factor sign-in</h3>
 <p>
+  <strong>Since 2026-12-01 prepared:</strong> with <code>ssh_login_alert_known_keys</code> in the host_vars the alarm reads
+  every accepted login from the journal, with its key fingerprint (also logins without a terminal), and mails what is
+  not on that list - see "Security changes of 2026-12-01". Until it is set, the following applies.
   Since 2026-10-14 every server <strong>mails every interactive SSH login</strong> (role
   <code>common_ssh</code>, step 8). The timer <code>ssh-login-alert.timer</code> reads the login record
   <code>wtmp</code> every 2&nbsp;minutes and sends all new logins of one pass in <strong>one</strong> mail

@@ -149,11 +149,17 @@ Internet
 - `collabora-netpol` restricts the Collabora pod to DNS + the Nextcloud pod
   only – it can no longer reach MariaDB or Redis by any path, direct or via
   the host IP, even though it previously could (verified live both ways).
-- Since 2026-10-20 `nextcloud-netpol` (ingress only: ingress controller,
-  Collabora's WOPI calls, exporter scrape – egress stays open because the app
-  store, push servers, federation and external storages cannot be listed
-  without FQDN rules) and `notify-push-netpol` (both directions: ingress
-  controller in; DNS and the host's MariaDB/Redis/443 out).
+- Since 2026-10-20 `nextcloud-netpol` (ingress: ingress controller,
+  Collabora's WOPI calls, exporter scrape; since 2026-12-01 also egress: DNS,
+  the host, Collabora and the internet on web/mail ports, never the private
+  ranges or the metadata service - the cron pods get the same) and
+  `notify-push-netpol` (both directions: ingress controller in; DNS and the
+  host's MariaDB/Redis/443 out).
+- Security changes of 2026-12-01 (Monit on a unix socket, loopback guard,
+  Grafana only through an SSH tunnel, AIDE refresh with report, nightly
+  `occ integrity:check`, ingress controller without cluster-wide Secret
+  access, K8s audit log in Loki, prepared SSH key management): table with
+  checks and switches in the operations guide, Security section.
 - Since 2026-11-24 `default-deny-all` in the namespace `default`
   (`k8s_default_ns_deny`): a pod started there by mistake has no network at all.
 
@@ -204,8 +210,8 @@ issuance succeeds.
 - **ClamAV** nightly scan of Nextcloud user data, email alerts; the scan skips Nextcloud previews and pure image/video/audio files (`clamav_skip_extensions`)
 - **dnf-automatic** for auto security updates, automatic reboot if required.
   The night runs in a fixed order: AIDE check 00:00, updates 01:00-02:00,
-  reboot if needed 03:30, AIDE baseline refresh 04:00, ClamAV data scan 04:30 - so an update never triggers a false AIDE alert and a
-  reboot never cuts a scan short
+  reboot if needed 03:30, AIDE baseline refresh 04:00 (keeps its report, mails what rpm does not explain), ClamAV data scan 04:30,
+  Nextcloud integrity check 05:45 - so an update never triggers a false AIDE alert and a reboot never cuts a scan short
 - **systemd hardening** drop-ins for sshd, node_exporter, prometheus; since
   2026-11-24 syscall filters / no W+X memory / no namespaces for node_exporter,
   Prometheus, Loki and Alloy, sandboxed units for both DB exporters

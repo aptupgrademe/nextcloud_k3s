@@ -523,7 +523,7 @@ The task-by-task version is the comment at the top of each file under <code>role
 
 <div class="rolle">
 <p><strong><code>common_ssh</code></strong></p>
-<p><strong>What:</strong> SSH on port 10022, hardened <code>sshd_config</code> (keys only), SELinux label for the port, mail alarm on every interactive login.
+<p><strong>What:</strong> SSH on port 10022, hardened <code>sshd_config</code> (keys only), SELinux label for the port, mail alarm on every interactive login (with <code>ssh_login_alert_known_keys</code>: every login not on the key allowlist, read from the journal); prepared: root <code>authorized_keys</code> from the inventory, backup key gate.
 <strong>Why:</strong> Takes away the basis for automated attacks on port 22 and rules out password logins. A systemd drop-in also puts a sandbox around sshd that every SSH session inherits: no kernel modules, no kernel tunables – that only works deliberately via <code>systemd-run</code> (details in the operations docs, "Important security notes").</p>
 <p class="wie"><strong>How:</strong> remember whether this is the first run (<code>set_fact ssh_first_run</code>) → read the SELinux port list, set the label only if needed → copy configuration and drop-ins (<code>copy</code>, <code>notify</code>) → handler chain at the end: check with <code>sshd -t</code> → restart sshd (<code>async</code>, because the own connection drops) → <code>reset_connection</code> → <code>wait_for_connection</code> → finally set up the login alarm: script from a template, a systemd timer every 2 minutes that mails new interactive logins from <code>wtmp</code>.</p>
 </div>
@@ -614,7 +614,7 @@ The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage)
 
 <div class="rolle">
 <p><strong><code>common_grafana</code></strong></p>
-<p><strong>What:</strong> Grafana with a Prometheus data source, four dashboards and alert mails, reachable at <code>/grafana/</code>.
+<p><strong>What:</strong> Grafana with a Prometheus data source, four dashboards and alert mails, reachable through an SSH tunnel at <code>http://localhost:3000/grafana/</code> since 2026-12-01 (<code>grafana_ingress_enabled</code>; before at <code>/grafana/</code> on the Nextcloud hostname).
 <strong>Why:</strong> Graphs and warnings without Prometheus itself having to face the outside.</p>
 <p class="wie"><strong>How:</strong> install the package, set single lines in <code>grafana.ini</code> (<code>lineinfile</code>) → start and wait until the API answers (<code>uri … until</code>) → via the HTTP API "look first, then create" (register the GET → POST only <code>when</code> it is missing) → download and import dashboards → alert rules via a small Python script.</p>
 </div>

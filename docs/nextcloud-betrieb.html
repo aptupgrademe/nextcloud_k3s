@@ -717,13 +717,13 @@ kubectl delete namespace nptest</code></pre>
   <strong>In <code>nextcloud</code>: Collabora in beide Richtungen, Nextcloud und notify_push seit 20.10.2026</strong>
   Collabora verarbeitet beliebige hochgeladene Dokumente und hat keinen
   legitimen DB-/Redis-Zugriff zu verlieren – daher in beide Richtungen
-  eingeschränkt. Der Nextcloud-Pod ist nur auf dem Weg hinein eingeschränkt
-  (Ingress-Controller, WOPI-Aufrufe von Collabora, Exporter-Abfrage): Sein
-  Egress erreicht berechtigt App Store, Push- und Update-Server, föderierte
-  Freigaben und externe Speicher, was Standard-NetworkPolicy ohne FQDN-Regeln
-  nicht ausdrücken kann. notify_push ist klein und vorhersehbar und hat beide
-  Richtungen. Die <code>nextcloud-cron</code>-Pods sind nicht ausgewählt, der
-  Startup-Race aus dem WordPress-Handbuch greift also nicht. (Der Blog hat seit 20.08.2026 eigene Policies für
+  eingeschränkt. Der Nextcloud-Pod ist auf dem Weg hinein eingeschränkt
+  (Ingress-Controller, WOPI-Aufrufe von Collabora, Exporter-Abfrage) und seit 01.12.2026 auch auf dem Weg hinaus
+  (<code>nextcloud_egress_policy_enabled</code>): DNS, der Host, Collabora und das Internet auf den Web- und Mail-Ports,
+  nie die privaten Netze oder der Metadaten-Dienst. Enger geht der Internet-Teil ohne FQDN-Regeln nicht (App Store, Push,
+  Föderation). notify_push ist klein und vorhersehbar und hat beide Richtungen. Die <code>nextcloud-cron</code>-Pods
+  bekommen denselben Egress (<code>nextcloud-cron-netpol</code>) und warten deshalb 5&nbsp;s vor <code>cron.php</code>:
+  Der Startup-Race aus dem WordPress-Handbuch greift jetzt auch bei ihnen. (Der Blog hat seit 20.08.2026 eigene Policies für
   WordPress, MariaDB und Redis, siehe WordPress-Betriebshandbuch (archiviertes Repository <code>www_k3s</code>).)
 </div>
 <div class="callout callout-warn">
@@ -845,7 +845,7 @@ kubectl delete namespace nptest</code></pre>
   <tr>
     <td><code>networkpolicy.yml.j2</code></td>
     <td>NetworkPolicies <code>collabora-netpol</code>, <code>nextcloud-netpol</code>, <code>notify-push-netpol</code>; <code>default-deny-all</code> in <code>default</code> (<code>k8s_default_ns_deny</code>)</td>
-    <td>Collabora: Ingress und Egress; Nextcloud-Pod: nur Ingress (Ingress-Controller, Collabora-WOPI, Exporter-Abfrage – Egress bleibt offen, keine FQDN-Regeln); notify_push: Ingress vom Ingress-Controller, Egress DNS + MariaDB/Redis/443 auf dem Host – durchgesetzt vom Network-Policy-Controller von K3s</td>
+    <td>Collabora: Ingress und Egress; Nextcloud-Pod: Ingress (Ingress-Controller, Collabora-WOPI, Exporter-Abfrage) und seit 01.12.2026 Egress (DNS, Host, Collabora, Internet auf Web-/Mail-Ports, keine privaten Netze); Cron-Pods: derselbe Egress (<code>nextcloud-cron-netpol</code>); <code>no-host-db</code> in cert-manager und kube-system; notify_push: Ingress vom Ingress-Controller, Egress DNS + MariaDB/Redis/443 auf dem Host – durchgesetzt vom Network-Policy-Controller von K3s</td>
   </tr>
 </table>
 </section>
@@ -1148,7 +1148,10 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <p>
   Der Monitoring-Stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + php-fpm_exporter, dazu Loki/Alloy für die Logs)
   läuft teils als Host-Dienste, teils als Sidecar-Container im Nextcloud-K3s-Pod.
-  Grafana ist über K3s-Ingress am Nextcloud-Hostname unter <code>/grafana/</code> erreichbar.
+  Seit 01.12.2026 ist Grafana nur noch über einen SSH-Tunnel erreichbar:
+  <code>ssh -N -L 3000:127.0.0.1:3000 -p &lt;SSH-Port&gt; root@&lt;host&gt;</code>, dann
+  <code>http://localhost:3000/grafana/</code> (<code>grafana_ingress_enabled</code>; bis dahin über K3s-Ingress am
+  Nextcloud-Hostnamen unter <code>/grafana/</code>, siehe Sicherheit).
 </p>
 
 <div class="callout callout-warn">
@@ -1177,7 +1180,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <div class="card-grid">
   <div class="card">
     <div class="label">Grafana</div>
-    <div class="value"><code>https://nextcloud.*/grafana/</code></div>
+    <div class="value"><code>http://localhost:3000/grafana/</code> (SSH-Tunnel)</div>
     <p style="margin-top:8px;font-size:13px;color:var(--muted)">
       Dashboards: Node Exporter Full (1860), MySQL Overview (7362), PHP-FPM (25545), Container-Ressourcen (eigenes, seit 19.10.2026), fail2ban – Bans (Loki, seit 21.10.2026)<br>
       Login: Grafana-Admin-Passwort aus vault.yml
@@ -2370,6 +2373,86 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
 </table>
 
+<h3>Sicherheitsänderungen vom 01.12.2026: was sich geändert hat, wie man es prüft, wie man zurückschaltet</h3>
+<p>
+  Aus dem Sicherheitsreview vom 01.12.2026 (Entscheidungen des Owners). <strong>Erst der Testserver, dann ein Produktivhost
+  nach dem anderen</strong>; jede Zeile nennt ihren Schalter. Nach einem <code>--tags</code>-Lauf zusätzlich
+  <code>--tags common_rkhunter,common_aide_refresh</code> ausführen.
+</p>
+<table>
+  <tr><th>Änderung (Schalter)</th><th>So prüft man es</th><th>Zurück</th></tr>
+  <tr>
+    <td><strong>journald hält höchstens 15 Tage</strong> (<code>cis_journald_max_retention</code>, common_cis_hardening). Im Journal stehen SSH-Anmeldeversuche und Firewall-Drops mit IP-Adressen; bisher war es nur in der Größe begrenzt (500&nbsp;MB).</td>
+    <td><code>systemd-analyze cat-config systemd/journald.conf | grep MaxRetention</code>; <code>journalctl --list-boots | head -3</code></td>
+    <td>Variable auf einen anderen Wert, Rolle laufen lassen</td>
+  </tr>
+  <tr>
+    <td><strong>Zeitlimit für jeden AIDE-Lauf, auch auf EL9</strong> (<code>aide_timeout_prefix</code>, <code>aide_runtime_max_opt</code> in <code>os.yml</code>): AlmaLinux 9.9 bringt dasselbe AIDE 0.19.2 mit, das auf EL10 einmal hing.</td>
+    <td><code>crontab -l | grep aide</code> zeigt <code>timeout 1800</code></td>
+    <td>Leere Strings in <code>os.yml</code></td>
+  </tr>
+  <tr>
+    <td><strong>AIDE: der Refresh um 04:00 behält seinen Bericht</strong> (<code>/usr/local/sbin/aide-nightly-update</code>). Bisher wurde alles, was sich zwischen der Prüfung um Mitternacht und 04:00 änderte, ungesehen zur Baseline. Jetzt bleibt der Bericht 30 Tage in <code>/var/lib/aide/reports/</code>, und jede Änderung, die rpm nicht erklärt (kein Paket besitzt die Datei, oder <code>rpm -V</code> findet sie verändert), geht per Mail raus, abzüglich dessen, was die Mitternachtsprüfung schon gemeldet hat. Erwartetes Rauschen: <code>aide_update_report_ignore</code>, <code>aide_update_dnf_side_effects</code>.</td>
+    <td><code>ls /var/lib/aide/reports/</code> nach einer Nacht; die ersten Berichte auf dem Testserver eine Woche lang lesen und die beiden Listen ergänzen</td>
+    <td>Alte Cron-Zeile aus der Git-Historie</td>
+  </tr>
+  <tr>
+    <td><strong>Monit nur noch über einen Unix-Socket</strong> (<code>monit_httpd_socket</code>, Modus 0600). Der TCP-Port 2812 auf localhost hatte kein Passwort: jeder lokale Prozess konnte Prüfungen abschalten.</td>
+    <td><code>monit summary</code> funktioniert; <code>ss -ltn | grep 2812</code> zeigt nichts</td>
+    <td>Alte Zeile <code>set httpd port 2812</code> in <code>monitrc.j2</code></td>
+  </tr>
+  <tr>
+    <td><strong>Loopback-Sperre</strong> (<code>fw_lo_guard_*</code>, common_firewall): neue Verbindungen zu 2812, 3000, 3100, 9090, 9096, 12345 nur von root und den Nutzern prometheus, grafana, loki, alloy. Sperrt den Ingress-Controller (hostNetwork, uid&nbsp;101) aus Loki und Prometheus aus. Wird nicht gerendert, solange einer der Nutzer fehlt (erster Lauf).</td>
+    <td><code>nft list chain inet filter output | grep LO-GUARD</code>; als nobody: <code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s 127.0.0.1:3100/ready</code> muss scheitern; Grafana-Dashboards und Explore zeigen weiter Daten; <code>journalctl -k | grep LO-GUARD</code> leer</td>
+    <td><code>fw_lo_guard_enabled: false</code></td>
+  </tr>
+  <tr>
+    <td><strong>Grafana nur noch per SSH-Tunnel</strong> (<code>grafana_ingress_enabled: false</code>). Auf dem Nextcloud-Hostnamen teilte Grafana den Origin mit Nextcloud. Kein <code>/grafana</code>-Ingress mehr, Grafana lauscht auf 127.0.0.1. Öffnen mit <code>ssh -N -L 3000:127.0.0.1:3000 -p &lt;SSH-Port&gt; root@&lt;host&gt;</code> und <a href="http://localhost:3000/grafana/">http://localhost:3000/grafana/</a>; Alarm-Mails verlinken dorthin.</td>
+    <td><code>curl -sI https://&lt;host&gt;/grafana/</code> erreicht Grafana nicht mehr; <code>ss -ltn | grep 3000</code> zeigt 127.0.0.1</td>
+    <td><code>grafana_ingress_enabled: true</code>, common_firewall, common_grafana, next_k3s_deploy laufen lassen</td>
+  </tr>
+  <tr>
+    <td><strong>Egress der Nextcloud- und Cron-Pods</strong> (<code>nextcloud_egress_policy_enabled</code>, <code>nextcloud_egress_tcp_ports</code>): DNS, der Host auf 3306/6379/80/443, Collabora auf 9980, das Internet auf 80, 443, 465, 587, 993 (+ <code>mail_smtpport</code>), nie die privaten Netze oder 169.254.169.254. Die Cron-Pods warten 5&nbsp;s vor <code>cron.php</code> (Policy-Startup-Race). Dazu eine Regel in der Forward-Chain: kein Pod erreicht 169.254.0.0/16.</td>
+    <td>App Store (Seite Apps), Push (Benachrichtigung im Desktop-Client), eine Testmail, ein Dokument in Collabora öffnen, Föderation falls genutzt; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- curl -s -m 3 http://169.254.169.254/</code> muss in den Timeout laufen; Cron-Jobs laufen durch (<code>kubectl -n nextcloud get jobs</code>)</td>
+    <td><code>nextcloud_egress_policy_enabled: false</code>; für einen externen Speicher auf einem anderen Port <code>nextcloud_egress_tcp_ports</code> ergänzen</td>
+  </tr>
+  <tr>
+    <td><strong>Kein MariaDB/Valkey aus cert-manager und kube-system</strong> (<code>k8s_host_db_deny_namespaces</code>, Policy <code>no-host-db</code>); die Login-Jails von fail2ban ignorieren das Pod-Netz nicht mehr.</td>
+    <td><code>kubectl get netpol -A</code>; Zertifikatserneuerung: <code>kubectl get certificate -A</code> bleibt Ready; Metriken von CoreDNS, metrics-server und kube-state-metrics in Grafana</td>
+    <td>Leere Liste + <code>kubectl -n &lt;ns&gt; delete netpol no-host-db</code></td>
+  </tr>
+  <tr>
+    <td><strong>Ingress-Controller ohne clusterweiten Zugriff auf Secrets</strong> (<code>ingress_rbac_restricted</code>, <code>ingress_watch_namespaces</code>). Die ClusterRole des Charts ließ ihn jedes Secret lesen. common_k3s rendert die RBAC des Charts mit <code>helm template</code>, entfernt <code>secrets</code> und wendet sie unter eigenen Namen an (<code>*-restricted</code>, Role <code>ingress-nginx-secrets</code> in <code>nextcloud</code>).</td>
+    <td><code>kubectl auth can-i list secrets -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-nginx-ingress</code> = no, dasselbe mit <code>-n nextcloud</code> = yes; Seite und Collabora erreichbar, Zertifikate gültig</td>
+    <td><code>ingress_rbac_restricted: false</code></td>
+  </tr>
+  <tr>
+    <td><strong>Audit-Log der Kubernetes-API in Loki</strong> (<code>loki_k8s_audit_*</code>): Job <code>k8s_audit</code>, zwei Alarmregeln (exec/attach/port-forward durch jemand anderen als das Admin-Kubeconfig; RBAC-Schreibzugriffe durch jemand anderen als Admin und K3s selbst).</td>
+    <td>Explore: <code>{job="k8s_audit"}</code>; Alarmregeln in Grafana im Zustand „Normal“</td>
+    <td><code>loki_k8s_audit_enabled: false</code></td>
+  </tr>
+  <tr>
+    <td><strong>Nächtliche Integritätsprüfung des Codes</strong> (<code>/usr/local/sbin/nextcloud-integrity-check</code>, 05:45, next_config): <code>occ integrity:check-core</code> und <code>integrity:check-app</code> für jede aktivierte App; jede Ausgabe geht per Mail raus. Unsignierte Apps: <code>nextcloud_integrity_skip_apps</code>. Das Restore-Skript prüft den Core am Ende.</td>
+    <td>Einmal von Hand starten: keine Mail = sauber; Heartbeat <code>nextcloud_integrity</code> in Grafana</td>
+    <td>Cron-Eintrag entfernen</td>
+  </tr>
+  <tr>
+    <td><strong>PHP-Einstiegspunkte</strong>: Der nginx-Sidecar führt nur Nextclouds Einstiegspunkte als PHP aus (rewrite in <code>nginx-cm.yml.j2</code>). Ein neues Nextcloud-Release kann einen hinzufügen; der antwortet dann mit 404, bis er ergänzt ist. <code>nextcloud-update.yml</code> (Schritt 5) prüft die Einstiegspunkte nach jedem Update und vergleicht die Liste mit dem nginx-Beispiel des Admin-Handbuchs.</td>
+    <td>Zusammenfassung „PHP entry points - result“ im Update-Lauf: überall „none“</td>
+    <td>&ndash;</td>
+  </tr>
+  <tr>
+    <td><strong>SSH, vorbereitet (inaktiv, bis in den host_vars gesetzt)</strong>: <code>ssh_login_alert_known_keys</code> stellt den Login-Alarm auf das Journal um (jede angenommene Anmeldung mit Schlüssel-Fingerprint, auch ohne Terminal; bekannte Schlüssel still, ein bekannter Schlüssel außerhalb seiner <code>quiet_hours</code> wird gemeldet); <code>ssh_root_authorized_keys</code> verwaltet die <code>authorized_keys</code> von root exklusiv; <code>ssh_backup_gate_enabled</code> installiert das Forced Command <code>backup-gate</code> für den Backup-Schlüssel (scripts/nextcloud-backup/README.md). auditd meldet jeden Schreibzugriff auf <code>/root/.ssh</code> per Mail (Key <code>ssh_keys</code>) und protokolliert <code>/etc/systemd/system</code> (<code>systemd_units</code>).</td>
+    <td>Struktur: <code>inventory/host_vars/*/vars.yml.example</code>. Fingerprints: <code>ssh-keygen -lf key.pub</code>. Root-Schlüssel nur mit offener Provider-Konsole und einer zweiten angemeldeten Sitzung</td>
+    <td>Variablen entfernen</td>
+  </tr>
+  <tr>
+    <td><strong>Kleinere Punkte</strong>: Valkey-Passwort nicht mehr in lineinfile-Backups und nicht als Env-Variable im Pod (Datei), optional ein eigener Exporter-Nutzer (<code>redis_exporter_acl_password</code>); Image-Policy als eine verankerte Regex, ephemere Container werden geprüft, busybox mit Digest gepinnt; Sysctls <code>kptr_restrict=2</code>, <code>unprivileged_bpf_disabled=2</code>, <code>perf_event_paranoid=2</code>; Collabora ohne NET_RAW; MariaDB-Schlüssel mit Fingerprint; grafana.com-Dashboards und alle heruntergeladenen Binaries (Prometheus, Exporter, K3s und sein install.sh, Helm) mit SHA-256 in <code>versions.yml</code> gepinnt; richdocuments wird vor dem Aktivieren geprüft; Backups kopieren keine Gerätedateien und keine setuid-Bits (<code>--no-D --chmod=ug-s</code>).</td>
+    <td><code>sysctl kernel.kptr_restrict</code>; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- sh -c 'tr "\0" "\n" &lt; /proc/1/environ | grep -c REDIS_HOST_PASSWORD='</code> = 0</td>
+    <td>Je Commit (Git-Historie)</td>
+  </tr>
+</table>
+
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>
 <p>
   <code>collabora.&lt;domain&gt;</code> muss aus dem Internet erreichbar sein: Beim Öffnen eines Dokuments lädt der
@@ -2402,12 +2485,10 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   Blog-Clusters am 20.08.2026 in den Ansible-Code aufgenommen und hier
   gespiegelt. Damals waren die Nextcloud-Produktionshosts (<code>prod-a</code>, <code>prod-b</code>)
   noch nicht aktiv; jeder vollständige <code>ansible-playbook nextcloud-k3s.yml</code>-Lauf wendet sie an. Seit 20.10.2026 hat der Nextcloud-Pod
-  eine reine Ingress-Policy <code>nextcloud-netpol</code> und notify_push eine
-  eigene; die <code>nextcloud-cron</code>-Pods sind nicht ausgewählt, der
-  "Policy-Startup-Race"-Befund der WordPress-Seite greift also weiterhin
-  nicht. Falls je eine Policy den Egress der Cron-Pods einschränkt, diesen
-  Befund zuerst erneut prüfen (siehe WP-Cron-Abschnitt im
-  WordPress-Betriebshandbuch (archiviertes Repository <code>www_k3s</code>)).
+  die Policy <code>nextcloud-netpol</code> und notify_push eine
+  eigene. Seit 01.12.2026 wählt eine Egress-Policy die <code>nextcloud-cron</code>-Pods aus, der
+  "Policy-Startup-Race"-Befund der WordPress-Seite greift also: Ihr Befehl beginnt wie bei wordpress-cron mit
+  <code>sleep 5</code> (siehe WP-Cron-Abschnitt im WordPress-Betriebshandbuch (archiviertes Repository <code>www_k3s</code>)).
 </div>
 <div class="callout callout-info">
   <strong>OS-Level-CIS-Härtung ebenfalls geteilt</strong>
@@ -2499,6 +2580,9 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
 
 <h3>Anmeldeschutz: SSH-Login-Alarm und Zwei-Faktor-Anmeldung</h3>
 <p>
+  <strong>Seit 01.12.2026 vorbereitet:</strong> Mit <code>ssh_login_alert_known_keys</code> in den host_vars liest der
+  Alarm jede angenommene Anmeldung mit Schlüssel-Fingerprint aus dem Journal (auch Anmeldungen ohne Terminal) und meldet,
+  was nicht auf dieser Liste steht, siehe „Sicherheitsänderungen vom 01.12.2026“. Bis dahin gilt das Folgende.
   Seit 14.10.2026 meldet jeder Server <strong>jede interaktive SSH-Anmeldung per Mail</strong>
   (Rolle <code>common_ssh</code>, Schritt 8). Der Timer <code>ssh-login-alert.timer</code> liest alle
   2&nbsp;Minuten das Login-Protokoll <code>wtmp</code> und schickt alle neuen Anmeldungen eines Durchgangs
