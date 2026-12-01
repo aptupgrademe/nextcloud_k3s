@@ -25,6 +25,8 @@ nextcloud_db_exporter_pass: "changeme"
 # protected by an nftables rule alone. It now also requires this password;
 # the same value is handed to Nextcloud through the K8s Secret.
 nextcloud_redis_pass: "changeme"
+# Own Valkey/Redis user for redis_exporter (optional, review N4 2026-12-01):
+# redis_exporter_acl_password: "changeme"
 
 # --- Nextcloud admin account ---
 nextcloud_admin_user: "admin"

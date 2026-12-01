@@ -20,8 +20,10 @@
 # it there.
 #
 # Ansible concepts used here:
-#   lineinfile + backup: true  edit one line; backup keeps a timestamped
-#                  copy of the old file next to it whenever it changes
+#   lineinfile     edit one line. No "backup: true" (until 2026-12-01): every
+#                  backup copy of this file kept the password, also the old
+#                  one after a rotation - review N4; old copies are removed
+#                  by the task "Remove old backup copies" below.
 #   ansible.builtin.service   the init-system-neutral service module
 #                  (systemd module elsewhere in this repo - same effect here)
 #   meta: flush_handlers  run the notified restart NOW, not at play end
@@ -151,12 +153,30 @@
 # -----------------------------------------------------------------------------
 # Bind to loopback and the node's public IP so K3s pods can reach Redis.
 # nftables restricts port 6379 to the K3s pod CIDR and localhost.
+# Until 2026-12-01 the lineinfile tasks below kept a timestamped backup copy
+# (<conf>.<pid>.<date>@<time>~) at every change - each with the password in
+# it, old passwords after a rotation included (review N4). Removed here once;
+# the tasks no longer write any.
+- name: Redis | Find old lineinfile backup copies of the config (they hold the password)
+  ansible.builtin.find:
+    paths: "{{ nextcloud_kv_conf | dirname }}"
+    patterns: "{{ nextcloud_kv_conf | basename }}.*~"
+  register: kv_conf_backups
+
+- name: Redis | Remove old backup copies of the config
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ kv_conf_backups.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
 - name: Redis | Ensure Redis binds to localhost and node IP
   ansible.builtin.lineinfile:
     path: "{{ nextcloud_kv_conf }}"
     regexp: '^bind\s+'
     line: 'bind 127.0.0.1 {{ nextcloud_ipv4 }}'
-    backup: true
+    backup: false   # a copy would keep the password (old ones too) - review N4
   notify: Restart Redis
 
 - name: Redis | Ensure Redis protected-mode is enabled
@@ -164,7 +184,7 @@
     path: "{{ nextcloud_kv_conf }}"
     regexp: '^protected-mode\s+'
     line: 'protected-mode yes'
-    backup: true
+    backup: false   # a copy would keep the password (old ones too) - review N4
   notify: Restart Redis
 
 # no_log: the line contains the password; lineinfile would otherwise
@@ -182,7 +202,7 @@
     path: "{{ nextcloud_kv_conf }}"
     regexp: '^(requirepass|user default)\s+'
     line: 'requirepass {{ nextcloud_redis_pass }}'
-    backup: true
+    backup: false   # a copy would keep the password (old ones too) - review N4
   no_log: true
   notify: Restart Redis
   when: not (redis_acl_restrict | bool)
@@ -194,10 +214,27 @@
     path: "{{ nextcloud_kv_conf }}"
     regexp: '^(requirepass|user default)\s+'
     line: "user default on >{{ nextcloud_redis_pass }} ~* &* +@all {{ redis_acl_denied_commands | map('regex_replace', '^', '-') | join(' ') }}"
-    backup: true
+    backup: false   # a copy would keep the password (old ones too) - review N4
   no_log: true
   notify: Restart Redis
   when: redis_acl_restrict | bool
+
+# Own ACL user for redis_exporter (review N4, prepared 2026-12-01; only with
+# redis_exporter_acl_password in the vault). Read-only monitoring commands,
+# no keys: INFO, CONFIG GET, SLOWLOG, LATENCY, CLIENT LIST/INFO, PING,
+# DBSIZE, SELECT, COMMAND. Without the vault entry nothing changes. If the
+# exporter logs "NOPERM", the command it names goes into this line.
+- name: Redis | ACL user for redis_exporter (monitoring commands only)
+  ansible.builtin.lineinfile:
+    path: "{{ nextcloud_kv_conf }}"
+    regexp: '^user redis_exporter\s+'
+    line: >-
+      user redis_exporter on >{{ redis_exporter_acl_password }} resetkeys -@all
+      +info +ping +config|get +slowlog +latency +client|list +client|info +dbsize +select +command
+    backup: false   # a copy would keep the password (old ones too) - review N4
+  no_log: true
+  notify: Restart Redis
+  when: redis_exporter_acl_password is defined
 
 # No snapshots (2026-10-20). This Redis holds only file locks with a TTL and
 # a cache Nextcloud rebuilds by itself; the package default (save 3600 1 300
@@ -214,7 +251,7 @@
     path: "{{ nextcloud_kv_conf }}"
     regexp: '^save\s'
     line: 'save ""'
-    backup: true
+    backup: false   # a copy would keep the password (old ones too) - review N4
   notify: Restart Redis
 
 # Flush handlers immediately so Redis restarts with the new bind address

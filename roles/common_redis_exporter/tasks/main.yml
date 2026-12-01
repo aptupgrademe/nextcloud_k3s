@@ -76,6 +76,9 @@
     mode: "0600"
     content: |
       REDIS_PASSWORD={{ redis_exporter_password }}
+      {% if redis_exporter_user %}
+      REDIS_USER={{ redis_exporter_user }}
+      {% endif %}
   no_log: true
   notify: restart redis_exporter
 

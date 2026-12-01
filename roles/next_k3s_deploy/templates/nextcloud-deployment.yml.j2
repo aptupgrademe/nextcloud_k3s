@@ -149,11 +149,12 @@ spec:
             secretKeyRef:
               name: nextcloud-secrets
               key: redis-port
-        - name: REDIS_HOST_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: nextcloud-secrets
-              key: redis-password
+        # As a file, not an env var (review N4, 2026-12-01): an env var is in
+        # /proc/<pid>/environ of every FPM worker. The entrypoint reads
+        # REDIS_HOST_PASSWORD_FILE (file_env) for the PHP session handler;
+        # Nextcloud itself takes the password from redis.config.php.
+        - name: REDIS_HOST_PASSWORD_FILE
+          value: /etc/secrets/redis-password
         # Nextcloud URLs and trusted domains
         - name: NEXTCLOUD_TRUSTED_DOMAINS
           value: "{{ nextcloud_hostname }}"
@@ -419,6 +420,8 @@ spec:
 {% endif %}
           - key: smtp-password
             path: smtp-password
+          - key: redis-password
+            path: redis-password
           defaultMode: 0444
       - name: fpm-pool-config
         configMap:
