@@ -78,6 +78,60 @@
     state: absent
   when: "nc_app_list.stdout is not search('richdocuments: ')"
 
+# Bypassing occ app:install below also bypasses the app-signature check it
+# would normally perform: the tarball is fetched over plain get_url from a
+# URL resolved out of the app store API, with nothing verifying that what
+# arrived is what the developer signed. integrity:check-app puts that check
+# back using Nextcloud's own machinery and the certificate already shipped
+# with the app, so no new trust anchor is introduced.
+#
+# Since 2026-12-01 (review N1) BEFORE the app is enabled, with --path on the
+# freshly extracted directory: a new install whose files do not match the
+# signature is removed again and the play stops - unsigned code never gets
+# enabled. On a host that already has the app it only warns, as before (the
+# nightly nextcloud-integrity-check mails it anyway). Empty output = clean.
+- name: Apps | Verify richdocuments file signatures
+  ansible.builtin.command: >
+    k3s kubectl exec deployment/nextcloud
+    --namespace nextcloud
+    --container nextcloud-fpm
+    --
+    runuser -u www-data -- php /var/www/html/occ integrity:check-app richdocuments
+    --path=/var/www/html/apps/richdocuments
+  register: richdocuments_integrity
+  changed_when: false
+  check_mode: false   # read-only query, also runs in --check
+  failed_when: false
+
+- name: Apps | richdocuments - remove a new install that failed its signature check
+  ansible.builtin.file:
+    path: "{{ nextcloud_k3s_www_dir }}/apps/richdocuments"
+    state: absent
+  when:
+    - not ansible_check_mode   # --check extracts nothing, the check then finds no app
+    - "nc_app_list.stdout is not search('richdocuments: ')"
+    - richdocuments_integrity.stdout | default('') | trim | length > 0
+
+- name: Apps | richdocuments - stop on a failed signature check of a new install
+  ansible.builtin.fail:
+    msg: >-
+      occ integrity:check-app richdocuments reported problems for the freshly downloaded
+      tarball - removed again, not enabled. Output:
+      {{ richdocuments_integrity.stdout | default('') }} {{ richdocuments_integrity.stderr | default('') }}
+  when:
+    - not ansible_check_mode   # --check extracts nothing, the check then finds no app
+    - "nc_app_list.stdout is not search('richdocuments: ')"
+    - richdocuments_integrity.stdout | default('') | trim | length > 0
+
+- name: Apps | Warn if richdocuments failed its signature check
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: occ integrity:check-app richdocuments reported problems --
+      the installed files may not match what was signed. Output:
+      {{ richdocuments_integrity.stdout | default('') }}
+      {{ richdocuments_integrity.stderr | default('') }}
+  when: richdocuments_integrity.stdout | default('') | trim | length > 0
+
 # No "occ app:install" here on purpose – that's the buggy call this whole
 # block exists to avoid. With the files already pre-staged above, a plain
 # "occ app:enable" registers and activates the app in one step (verified live).
@@ -91,39 +145,6 @@
   register: enable_richdocuments
   changed_when: "'already enabled' not in enable_richdocuments.stdout"
   failed_when: false
-
-# Bypassing occ app:install above also bypasses the app-signature check it
-# would normally perform: the tarball is fetched over plain get_url from a
-# URL resolved out of the app store API, with nothing verifying that what
-# arrived is what the developer signed. integrity:check-app puts that check
-# back using Nextcloud's own machinery and the certificate already shipped
-# with the app, so no new trust anchor is introduced.
-#
-# Reports problems rather than aborting the play: a mismatch here is worth
-# looking at immediately, but it should not leave a half-configured instance
-# behind, and Nextcloud also reports benign INVALID_HASH entries for apps
-# whose shipped signature lags a repackaged release.
-- name: Apps | Verify richdocuments file signatures
-  ansible.builtin.command: >
-    k3s kubectl exec deployment/nextcloud
-    --namespace nextcloud
-    --container nextcloud-fpm
-    --
-    runuser -u www-data -- php /var/www/html/occ integrity:check-app richdocuments
-  register: richdocuments_integrity
-  changed_when: false
-  check_mode: false   # read-only query, also runs in --check
-  failed_when: false
-
-- name: Apps | Warn if richdocuments failed its signature check
-  ansible.builtin.debug:
-    msg: >-
-      WARNING: occ integrity:check-app richdocuments reported problems --
-      the downloaded tarball may not match what was signed. Output:
-      {{ richdocuments_integrity.stdout | default('') }}
-      {{ richdocuments_integrity.stderr | default('') }}
-  when: richdocuments_integrity.stdout | default('') | trim | length > 0
-
 
 # --- previewgenerator ---------------------------------------------------------
 # Pre-generates thumbnails for images, videos and documents in the background.
