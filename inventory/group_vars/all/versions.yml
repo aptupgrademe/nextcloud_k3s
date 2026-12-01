@@ -36,6 +36,17 @@ nextcloud_image_fpm_exporter: "hipages/php-fpm_exporter:2.2.0"
 # floating "busybox:1", which pointed to this same image then. Renovate updates both.
 nextcloud_image_busybox:      "busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
 
+# Grafana dashboards from grafana.com (common_grafana), pinned to a revision
+# and its SHA-256 since 2026-12-01 (review N9; until then "latest" for 1860
+# and 7362). New revision: sha256sum of .../revisions/<n>/download. Not
+# followed by Renovate - look at grafana.com/grafana/dashboards/<id> now and then.
+grafana_dashboard_1860_revision: 46     # Node Exporter Full, 2026-10-31
+grafana_dashboard_1860_sha256: "e58ddc5dc535d4c901f94da9648bc3e3d5ae7b6f78e98e185bce8b289961cea3"
+grafana_dashboard_7362_revision: 5      # MySQL Overview, 2018-08-07
+grafana_dashboard_7362_sha256: "596ee0eb4298db45c0772529ba6034841ae3142f4c406b868e224a5214950572"
+grafana_dashboard_25545_revision: 1     # PHP-FPM (VM)
+grafana_dashboard_25545_sha256: "bb271ed1b3ea24ce0c20ecc116cde39787c7e2fa52f16a8bb0c6956ab13d874b"
+
 nextcloud_redis_stream:       "7"                            # AppStream module stream (EL9 default: 6 = 6.2)
 
 # --- Host packages and binaries (outside K3s) ----------------------------------

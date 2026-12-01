@@ -93,10 +93,15 @@
 # EL9 only (nextcloud_mariadb_community_repo). EL10 takes mariadb-server from
 # AppStream (mariadb11.8-server, the same 11.8 series) and has no DNF modules, so
 # there is neither a repository to add nor a module to disable.
+# fingerprint (since 2026-12-01, review N9): the key comes from the same
+# mirror as the packages; rpm_key now refuses it unless it is the MariaDB
+# Signing Key (2016) - fingerprint as published by MariaDB, checked against
+# the downloaded key on 2026-12-01.
 - name: Packages | Import MariaDB Community GPG key
   ansible.builtin.rpm_key:
     state: present
     key: https://mirror.mariadb.org/yum/RPM-GPG-KEY-MariaDB
+    fingerprint: "177F 4010 FE56 CA33 3630 0305 F165 6F24 C74C D1D8"
   when: nextcloud_mariadb_community_repo | bool
 
 - name: Packages | Add the MariaDB Community repository ({{ nextcloud_mariadb_repo_version }})

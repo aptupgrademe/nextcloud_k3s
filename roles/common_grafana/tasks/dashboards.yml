@@ -56,14 +56,18 @@
 - name: Grafana | Import dashboards (skipped in --check)
   when: not ansible_check_mode
   block:
-    # force: false = download only when the file is not there yet (the
-    # "latest" revision is fetched once per /tmp lifetime, i.e. until reboot).
+    # force: false = download only when the file is not there yet. Since
+    # 2026-12-01 (review N9) every dashboard is pinned to a revision and its
+    # SHA-256 (versions.yml, grafana_dashboard_*): "latest" imported whatever
+    # grafana.com served that day, unchecked. A file in /tmp with another
+    # checksum is downloaded again; a download with the wrong one fails.
     # -----------------------------------------------------------------------------
     # Dashboard 1860 – Node Exporter Full
     # -----------------------------------------------------------------------------
     - name: Grafana | Download dashboard 1860 from Grafana.com
       ansible.builtin.get_url:
-        url: "https://grafana.com/api/dashboards/1860/revisions/latest/download"
+        url: "https://grafana.com/api/dashboards/1860/revisions/{{ grafana_dashboard_1860_revision }}/download"
+        checksum: "sha256:{{ grafana_dashboard_1860_sha256 }}"
         dest: /tmp/grafana-dashboard-1860.json
         mode: "0644"
         force: false          # skip download if file already present
@@ -171,7 +175,8 @@
     # -----------------------------------------------------------------------------
     - name: Grafana | Download dashboard 7362 from Grafana.com
       ansible.builtin.get_url:
-        url: "https://grafana.com/api/dashboards/7362/revisions/latest/download"
+        url: "https://grafana.com/api/dashboards/7362/revisions/{{ grafana_dashboard_7362_revision }}/download"
+        checksum: "sha256:{{ grafana_dashboard_7362_sha256 }}"
         dest: /tmp/grafana-dashboard-7362.json
         mode: "0644"
         force: false
@@ -215,7 +220,8 @@
     # author), imported under the old uid so the broken dashboard is replaced.
     - name: Grafana | Download dashboard 25545 from Grafana.com
       ansible.builtin.get_url:
-        url: "https://grafana.com/api/dashboards/25545/revisions/1/download"
+        url: "https://grafana.com/api/dashboards/25545/revisions/{{ grafana_dashboard_25545_revision }}/download"
+        checksum: "sha256:{{ grafana_dashboard_25545_sha256 }}"
         dest: /tmp/grafana-dashboard-25545.json
         mode: "0644"
         force: false
