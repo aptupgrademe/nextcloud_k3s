@@ -175,6 +175,8 @@ and in the README. This file only points the way and lists the traps.
   after the one with `~@privileged` (`99-zz-el10.conf`). A package swap left `mariadb.service` disabled.
 - **`restorecon -F` resets the SELinux user too**: files written from an SSH session are `unconfined_u`, so
   `-F` "fixed" them on every run and restarted services for nothing. Use `-R` without `-F`.
+- **AIDE 0.19.2 can hang with several workers** (2.5 h in `pcre2_match` once, test host 2026-11-21): every
+  AIDE run on EL10 has a time limit (`aide_timeout_prefix`, `aide_runtime_max_opt` in `os.yml`).
 - **`ssh` in a script swallows stdin** – a later `read` gets EOF and `set -e` ends the script silently.
   Give such ssh calls `</dev/null`.
 
