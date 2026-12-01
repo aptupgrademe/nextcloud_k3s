@@ -15,7 +15,7 @@
 # =============================================================================
 
 set -o pipefail
-# SRC darf auch entfernt sein: SRC=root@hp3::/storage/nextcloud (rdiff-backup über SSH,
+# SRC darf auch entfernt sein: SRC=root@nas::/storage/nextcloud (rdiff-backup über SSH,
 # dafür braucht der Quellrechner dieselbe rdiff-backup-Version).
 SRC=${SRC:-/data/backup/nextcloud-data}
 SRC_HOST=; SRC_PATH=$SRC
