@@ -587,7 +587,7 @@
 </p>
 <pre><code>Pod → mariadb.nextcloud.svc.cluster.local (10.43.x.x)
    → Endpoint: 192.0.2.10:3306
-   → nftables accept für 10.42.0.0/16 auf :3306</code></pre>
+   → nftables accept für 10.42.0.0/16 zur Host-Adresse auf :3306</code></pre>
 <p>
   Der MariaDB-Datenbanknutzer ist auf den Pod-CIDR eingeschränkt
   (<code>'nextcloud'@'10.42.%'</code>). Eine direkte Verbindung vom Host

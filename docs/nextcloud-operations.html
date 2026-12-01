@@ -586,7 +586,7 @@
 </p>
 <pre><code>Pod → mariadb.nextcloud.svc.cluster.local (10.43.x.x)
    → Endpoint: 192.0.2.10:3306
-   → nftables accept for 10.42.0.0/16 on :3306</code></pre>
+   → nftables accept for 10.42.0.0/16 to the host address on :3306</code></pre>
 <p>
   The MariaDB database user is restricted to the pod CIDR
   (<code>'nextcloud'@'10.42.%'</code>). A direct connection from the host
