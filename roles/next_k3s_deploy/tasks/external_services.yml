@@ -32,3 +32,18 @@
   vars:
     k8s_objects: "{{ lookup('ansible.builtin.template', 'external-services.yml.j2') | ansible.builtin.from_yaml_all | select | list }}"
   register: ext_svc_apply
+
+# Grafana only through an SSH tunnel (grafana_ingress_enabled false, since
+# 2026-12-01): the Service/Endpoints that pointed the ingress at the host's
+# Grafana are no longer in the template, so a host that had them gets them
+# removed here (apply never deletes what a template stops rendering).
+- name: ExtSvc | Remove the Grafana service when Grafana is not behind the ingress
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_kubeconfig }}"
+    state: absent
+    api_version: v1
+    kind: "{{ item }}"
+    name: grafana
+    namespace: nextcloud
+  loop: [Endpoints, Service]
+  when: not (grafana_ingress_enabled | bool)

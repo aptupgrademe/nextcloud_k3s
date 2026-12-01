@@ -177,8 +177,13 @@ table inet filter {
 
     # Allow the host to reach its own services via the public IP.
     # ingress-nginx (hostNetwork) uses server_ipv4 as source when forwarding to
-    # ExternalServices (e.g. Grafana :3000); kubelet probes ingress-nginx on :10254.
+    # ExternalServices (Grafana :3000, only while grafana_ingress_enabled);
+    # kubelet probes ingress-nginx on :10254.
+{% if grafana_ingress_enabled | default(true) | bool %}
     ip saddr {{ server_ipv4 }} tcp dport { 3000, 10254 } accept
+{% else %}
+    ip saddr {{ server_ipv4 }} tcp dport 10254 accept
+{% endif %}
 
     # Allow pods to reach the host's own HTTP(S) port (hairpin: pod -> node's
     # public IP -> ingress-nginx hostNetwork). Required for cert-manager's

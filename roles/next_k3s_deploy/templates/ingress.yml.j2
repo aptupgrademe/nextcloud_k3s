@@ -139,6 +139,7 @@ spec:
             port:
               number: 80
 
+{% if grafana_ingress_enabled | bool %}
 # ============================================================
 # Grafana – MINION (/grafana/)
 # ============================================================
@@ -200,6 +201,7 @@ spec:
             name: grafana
             port:
               number: 3000
+{% endif %}
 
 {% if nextcloud_notify_push_enabled | default(false) %}
 # ============================================================

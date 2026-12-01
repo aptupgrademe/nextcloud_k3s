@@ -83,23 +83,29 @@
     line: "disable_initial_admin_creation = false"
     state: present
 
-# Bind to all interfaces so K3s pods can reach Grafana via the host IP
-# (the K3s External Service Endpoint points to the host's public IP).
-# Access is restricted to the K3s pod CIDR by nftables (common_firewall).
-- name: Grafana | Bind to all interfaces (required for K3s pod access)
+# Listen address. Behind the ingress (grafana_ingress_enabled, group_vars):
+# all interfaces, because the ingress controller reaches Grafana through the
+# host's public IP (K3s External Service Endpoint); nftables lets only the
+# host itself in. SSH tunnel only (default since 2026-12-01, review M4/N6):
+# 127.0.0.1, nothing outside the host can reach it at all.
+- name: Grafana | Listen address (all interfaces behind the ingress, else 127.0.0.1)
   ansible.builtin.lineinfile:
     path: /etc/grafana/grafana.ini
     regexp: '^;?\s*http_addr\s*='
-    line: "http_addr = 0.0.0.0"
+    line: "http_addr = {{ '0.0.0.0' if grafana_ingress_enabled | bool else '127.0.0.1' }}"
     state: present
   notify: restart grafana
 
-# Required so Grafana generates correct redirect URLs when served via K3s Ingress at /grafana/
-- name: Grafana | Set root_url for K3s Ingress subpath proxy
+# Grafana builds redirects and the links in alert mails from root_url. The
+# sub path /grafana/ stays in both modes, so bookmarks only change host.
+# Tunnel: ssh -N -L 3000:127.0.0.1:3000 ... then http://localhost:3000/grafana/
+- name: Grafana | Set root_url (ingress sub path or SSH tunnel)
   ansible.builtin.lineinfile:
     path: /etc/grafana/grafana.ini
     regexp: '^;?\s*root_url\s*='
-    line: "root_url = https://{{ grafana_proxy_hostname }}/grafana/"
+    line: >-
+      root_url = {{ ('https://' ~ grafana_proxy_hostname) if grafana_ingress_enabled | bool
+      else 'http://localhost:3000' }}/grafana/
     state: present
   notify: restart grafana
 

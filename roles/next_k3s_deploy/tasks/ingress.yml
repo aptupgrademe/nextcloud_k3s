@@ -29,6 +29,18 @@
     k8s_objects: "{{ lookup('ansible.builtin.template', 'ingress.yml.j2') | ansible.builtin.from_yaml_all | select | list }}"
   register: ingress_apply
 
+# grafana_ingress_enabled false (since 2026-12-01): the /grafana minion is no
+# longer rendered; remove it from a host that still has it.
+- name: Ingress | Remove the Grafana route when Grafana is only reachable by SSH tunnel
+  kubernetes.core.k8s:
+    kubeconfig: "{{ k3s_kubeconfig }}"
+    state: absent
+    api_version: networking.k8s.io/v1
+    kind: Ingress
+    name: grafana-routes
+    namespace: nextcloud
+  when: not (grafana_ingress_enabled | bool)
+
 
 # -----------------------------------------------------------------------------
 # Self-signed placeholder for a not-yet-issued TLS secret

@@ -50,6 +50,7 @@ subsets:
   ports:
   - port: 6379
     protocol: TCP
+{% if grafana_ingress_enabled | bool %}
 ---
 # --- Grafana (proxied via Nextcloud Ingress at /grafana/) ---
 apiVersion: v1
@@ -74,3 +75,4 @@ subsets:
   ports:
   - port: 3000
     protocol: TCP
+{% endif %}

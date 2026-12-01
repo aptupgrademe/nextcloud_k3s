@@ -85,6 +85,19 @@ ingress_admin_geo_dir: /srv/ingress-admin-geo
 # On whenever the SSH country filter is configured (fw_ssh_geo_countries).
 ingress_admin_geo_enabled: "{{ fw_ssh_geo_countries | default([]) | length > 0 }}"
 
+# Grafana through the ingress at https://<nextcloud_hostname>/grafana/ (until
+# 2026-12-01) or only through an SSH tunnel (owner decision 2026-12-01,
+# security review M4). On the Nextcloud hostname, Grafana shared the origin
+# with Nextcloud: an XSS in Grafana could act in Nextcloud as the logged-in
+# admin, and the other way round. false = no /grafana ingress, no Service for
+# it, Grafana listens on 127.0.0.1 only (review N6), the firewall drops the
+# input rule for 3000 and the loopback guard (common_firewall) covers 3000.
+# Open it with
+#   ssh -N -L 3000:127.0.0.1:3000 -p <ssh port> root@<host>
+# and http://localhost:3000/grafana/ in the browser (docs: "Grafana via SSH
+# tunnel"). Alert mails link to that address. true = the old behaviour.
+grafana_ingress_enabled: false
+
 # HTTP/3 (QUIC) on the ingress, per host (prepared 2026-11-03, off by default).
 # The F5 controller has no HTTP/3 option, but its nginx is built with
 # --with-http_v3_module and OpenSSL 3.5 (server-side QUIC) - checked live in

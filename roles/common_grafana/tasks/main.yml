@@ -5,7 +5,9 @@
 #          datasource, import four dashboards (1860 Node Exporter Full,
 #          7362 MySQL Overview, 25545 PHP-FPM from grafana.com, our own
 #          Container-Ressourcen from files/) and set up e-mail alerting.
-#          Grafana is exposed via K3s Ingress at /grafana/ on the main hostname.
+#          Grafana is reached through an SSH tunnel (127.0.0.1:3000, default since
+#          2026-12-01) or, with grafana_ingress_enabled, via the K3s Ingress at
+#          /grafana/ on the main hostname.
 #          Access is protected by Grafana's own admin password (no host-level proxy auth).
 # =============================================================================
 #
