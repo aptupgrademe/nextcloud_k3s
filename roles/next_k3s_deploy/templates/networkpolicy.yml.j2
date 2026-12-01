@@ -273,3 +273,42 @@ spec:
   - Ingress
   - Egress
 {% endif %}
+{% for ns in k8s_host_db_deny_namespaces %}
+---
+# {{ ns }}: no MariaDB/Valkey on the host (since 2026-12-01, review N10).
+# The host firewall lets the whole pod network reach 3306/6379 on the node
+# IP; only the nextcloud namespace needs that. Egress only (ingress stays
+# as it is): everything except the node IP, and the node IP only on the
+# API server, kubelet and HTTP(S) (cert-manager's hairpin self-check).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: no-host-db
+  namespace: {{ ns }}
+spec:
+  podSelector: {}
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - {{ nextcloud_ipv4 }}/32
+  - to:
+    - ipBlock:
+        cidr: {{ nextcloud_ipv4 }}/32
+    ports:
+    - protocol: TCP
+      port: 6443
+    - protocol: TCP
+      port: 10250
+    - protocol: TCP
+      port: 80
+    - protocol: TCP
+      port: 443
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{% endfor %}

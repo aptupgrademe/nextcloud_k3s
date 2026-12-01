@@ -49,3 +49,9 @@ notify_push_port: 7867
 # open as before (the cron policy is then deleted).
 nextcloud_egress_policy_enabled: true
 nextcloud_egress_tcp_ports: [80, 443, 465, 587, 993]
+
+# Namespaces whose pods must not reach MariaDB/Valkey on the node IP
+# (networkpolicy.yml.j2, policy "no-host-db", since 2026-12-01, review N10).
+# Empty list = no such policies (an existing one is then left in place:
+# kubectl -n <ns> delete networkpolicy no-host-db).
+k8s_host_db_deny_namespaces: [cert-manager, kube-system]

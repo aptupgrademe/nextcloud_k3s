@@ -87,6 +87,12 @@ findtime = 600
 # -----------------------------------------------------------------------------
 [nginx-k3s-nc-login]
 enabled  = true
+# Login jails do NOT ignore 10.0.0.0/8 (since 2026-12-01, review N10): that
+# range holds the pod network, and a compromised pod could otherwise try
+# passwords through the hairpin without ever being banned. No pod logs in
+# legitimately; kubelet probes do not pass the ingress.
+ignoreip = 127.0.0.1/8 ::1 172.16.0.0/12 192.168.0.0/16{% if fail2ban_ignoreip_extra %} {{ fail2ban_ignoreip_extra }}{% endif %}
+
 action   = nftables-banned-sets[setname=f2b_{{ fail2ban_nft_jails['nginx-k3s-nc-login'] }}]
 port     = 80,443
 filter   = nginx-k3s-nc-login
@@ -110,6 +116,12 @@ findtime = 600
 # -----------------------------------------------------------------------------
 [nginx-k3s-grafana-login]
 enabled  = true
+# Login jails do NOT ignore 10.0.0.0/8 (since 2026-12-01, review N10): that
+# range holds the pod network, and a compromised pod could otherwise try
+# passwords through the hairpin without ever being banned. No pod logs in
+# legitimately; kubelet probes do not pass the ingress.
+ignoreip = 127.0.0.1/8 ::1 172.16.0.0/12 192.168.0.0/16{% if fail2ban_ignoreip_extra %} {{ fail2ban_ignoreip_extra }}{% endif %}
+
 action   = nftables-banned-sets[setname=f2b_{{ fail2ban_nft_jails['nginx-k3s-grafana-login'] }}]
 port     = 80,443
 filter   = nginx-k3s-grafana-login
