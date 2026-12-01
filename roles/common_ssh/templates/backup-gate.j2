@@ -68,7 +68,10 @@ for ((i = 3; i < n - 2; i++)); do
         # --files-from, --rsync-path ...) is refused. Extend after a refused test run.
         --numeric-ids|--delete|--delete-delay|--delete-during|--partial|--ignore-errors) ;;
         # The short option cluster rsync builds itself, e.g. -logDtpre.iLsfxCIvu
-        -*) [[ ${argv[i]} =~ ^-[A-Za-z]+(\.[A-Za-z]*)?$ ]] || deny "unexpected rsync option" ;;
+        # no "s" (--protect-args: rsync then reads its real arguments from the
+        # data stream, past this check - review F3, 2026-12-01, as rrsync does);
+        # "e" only as e.<flags>
+        -*) [[ ${argv[i]} =~ ^-[A-Za-df-rt-z]*(e\.[A-Za-z]*)?$ ]] || deny "unexpected rsync option" ;;
         *) deny "unexpected rsync argument" ;;
     esac
 done
