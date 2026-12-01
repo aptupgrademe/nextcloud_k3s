@@ -146,8 +146,12 @@ data:
    and restart the pod): a new Nextcloud release can add a PHP entry point; it
    then answers 404 until it is added to the rewrite below. nextcloud-update.yml
    probes the entry points after every update and compares this list with the
-   admin manual's nginx example (step 5 of the playbook). #}
-            rewrite ^/(?!index|remote|public|cron|core\/ajax\/update|status|ocs\/v[12]|ocs-provider\/.+|.+\/richdocumentscode(_arm64)?\/proxy) /index.php$request_uri;
+   admin manual's nginx example (step 5 of the playbook).
+   The manual also lists .+/richdocumentscode(_arm64)?/proxy - left out on
+   purpose (review F6, 2026-12-01): Collabora runs as its own pod here, and
+   with custom_apps/ writable that pattern ran any custom_apps/x/
+   richdocumentscode/proxy.php as PHP. #}
+            rewrite ^/(?!index|remote|public|cron|core\/ajax\/update|status|ocs\/v[12]|ocs-provider\/.+) /index.php$request_uri;
             include        fastcgi_params;
             fastcgi_param  HTTP_PROXY       "";   # httpoxy: never take a proxy from a request header
             fastcgi_split_path_info ^(.+?\.php)(/.*)$;

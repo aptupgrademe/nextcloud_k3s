@@ -2296,7 +2296,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>nginx-Sidecar: nur Nextclouds PHP-Einstiegspunkte</td>
-    <td>Seit 24.11.2026 führt nginx nur noch die PHP-Dateien aus, die Nextcloud als Einstieg vorsieht (<code>index</code>, <code>remote</code>, <code>public</code>, <code>cron</code>, <code>status</code>, <code>ocs/v1|v2</code>, <code>ocs-provider</code>, Collabora-Proxy); jeder andere <code>.php</code>-Pfad geht an den Router (vorher antwortete z.&nbsp;B. <code>/apps/dav/appinfo/v1/webdav.php</code> direkt). Ein Anfrage-Header <code>Proxy</code> wird gelöscht (httpoxy).</td>
+    <td>Seit 24.11.2026 führt nginx nur noch die PHP-Dateien aus, die Nextcloud als Einstieg vorsieht (<code>index</code>, <code>remote</code>, <code>public</code>, <code>cron</code>, <code>status</code>, <code>ocs/v1|v2</code>, <code>ocs-provider</code>; der Proxy des eingebauten Collabora-Servers seit 01.12.2026 nicht mehr: Collabora läuft als eigener Pod); jeder andere <code>.php</code>-Pfad geht an den Router (vorher antwortete z.&nbsp;B. <code>/apps/dav/appinfo/v1/webdav.php</code> direkt). Ein Anfrage-Header <code>Proxy</code> wird gelöscht (httpoxy).</td>
     <td><code>next_k3s_deploy</code> (nginx-ConfigMap)</td>
   </tr>
   <tr>

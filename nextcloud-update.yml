@@ -319,7 +319,8 @@
     #     .php path does NOT run (404 from the router);
     #  b) the list in Nextcloud's admin manual (nginx example) is compared with
     #     ours. Only a warning: the manual may lag or lead the release; the
-    #     web updater (updater/) is left out here on purpose.
+    #     web updater (updater/) and richdocumentscode's proxy.php (Collabora
+    #     runs as its own pod) are left out here on purpose.
     # Neither fails the run - the update itself is done; the summary says what
     # to look at.
     - name: Update | PHP entry points answer as expected (nginx rewrite allowlist)
@@ -367,8 +368,9 @@
         msg:
           - "Probes not as expected: {% for r in nc_entry_probe.results if r.status | default(-1) not in r.item.status %}{{ r.item.path }}
              ({{ r.status | default('no answer') }}) {% else %}none{% endfor %}"
-          - "In the admin manual but not in nginx-cm.yml.j2 (updater/ is left out on purpose):
-             {{ (nc_entry_upstream | difference(nc_entry_ours) | reject('equalto', 'updater\\/.+') | select | list) or 'none' }}"
+          - "In the admin manual but not in nginx-cm.yml.j2 (updater/ and the built-in CODE server are left out on purpose):
+             {{ (nc_entry_upstream | difference(nc_entry_ours) | reject('equalto', 'updater\\/.+')
+                 | reject('equalto', '.+\\/richdocumentscode(_arm64)?\\/proxy') | select | list) or 'none' }}"
           - "In nginx-cm.yml.j2 but no longer in the admin manual:
              {{ ((nc_entry_ours | difference(nc_entry_upstream) | list) or 'none') if (nc_entry_upstream | select | list) else 'manual not readable' }}"
           - "Anything but none: update the rewrite in nginx-cm.yml.j2 (docs: Security, PHP entry points)."

@@ -2273,7 +2273,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>nginx sidecar: only Nextcloud's PHP entry points</td>
-    <td>Since 2026-11-24 nginx only runs the PHP files Nextcloud intends as entry points (<code>index</code>, <code>remote</code>, <code>public</code>, <code>cron</code>, <code>status</code>, <code>ocs/v1|v2</code>, <code>ocs-provider</code>, Collabora proxy); any other <code>.php</code> path goes to the router (before, e.g. <code>/apps/dav/appinfo/v1/webdav.php</code> answered directly). A request header <code>Proxy</code> is cleared (httpoxy).</td>
+    <td>Since 2026-11-24 nginx only runs the PHP files Nextcloud intends as entry points (<code>index</code>, <code>remote</code>, <code>public</code>, <code>cron</code>, <code>status</code>, <code>ocs/v1|v2</code>, <code>ocs-provider</code>; the built-in Collabora server's proxy is left out since 2026-12-01: Collabora runs as its own pod); any other <code>.php</code> path goes to the router (before, e.g. <code>/apps/dav/appinfo/v1/webdav.php</code> answered directly). A request header <code>Proxy</code> is cleared (httpoxy).</td>
     <td><code>next_k3s_deploy</code> (nginx ConfigMap)</td>
   </tr>
   <tr>
