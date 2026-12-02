@@ -121,6 +121,19 @@ rules = [
         100, "gt",
         "Ein Dienst oder Container hat in der letzten Stunde über 100 Fehler-/Warnzeilen geschrieben (normal: höchstens ~40) – Explore: sum by (unit, container) (count_over_time({job=~\"journal|pods\"} |~ \"(?i)error|warn|failed\" [1h])).",
     ),
+    # Loopback guard (common_firewall): the kernel logs "nftables LO-GUARD"
+    # only when a process that is not root or a monitoring user opens a
+    # connection to Monit, Prometheus, Loki, Alloy or Grafana on localhost.
+    # Nothing on these hosts does that in normal operation; it is what a
+    # hijacked service or the ingress controller feeling its way around
+    # looks like. Until 2026-12-02 the line was only logged (review F11).
+    make_rule(
+        "alert-log-lo-guard",
+        "Loopback-Sperre: fremder Prozess wollte an einen Monitoring-Port",
+        'sum(count_over_time({job="journal", transport="kernel"} |= "nftables LO-GUARD" [15m]))',
+        0, "gt",
+        "Ein Prozess, der weder root noch ein Monitoring-Benutzer ist, hat versucht, Monit, Prometheus, Loki, Alloy oder Grafana auf localhost zu erreichen (UID= in der Zeile) – Explore: {job=\"journal\", transport=\"kernel\"} |= \"nftables LO-GUARD\".",
+    ),
 {% if loki_k8s_audit_enabled | bool %}
     # Kubernetes API audit log (job="k8s_audit", since 2026-12-01, review M6).
     # Ansible and Helm work with the admin kubeconfig; a shell in a pod

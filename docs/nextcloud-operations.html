@@ -2483,6 +2483,11 @@ Both verified 2026-09-14.</p>
     <td>After a run that changed files: <code>ls -l /var/lib/aide/reports/update-ansible-*</code>; a second run without changes writes no file</td>
     <td>Remove the two tasks from the role</td>
   </tr>
+  <tr>
+    <td><strong>Kubernetes audit: exec by a ServiceAccount is logged; alert on the loopback guard</strong> (common_k3s audit policy, common_loki). <code>kubectl exec</code> is a GET since Kubernetes 1.30, and the policy dropped GETs of ServiceAccounts before the exec rule – the exec alert could never fire for them. New Loki rule <code>alert-log-lo-guard</code>: mail when the kernel logs <code>nftables LO-GUARD</code> (a foreign process tried a monitoring port on localhost).</td>
+    <td><code>grep -n 'pods/exec' -B3 /etc/rancher/k3s/audit-policy.yaml</code>: the rule stands before the <code>system:serviceaccounts</code> rule. As nobody: <code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 2 127.0.0.1:9090</code> → the rule fires within 15 minutes (mail)</td>
+    <td>Old order of the policy from git history (K3s restarts); remove the rule from <code>gf_loki_alerts.py.j2</code></td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>

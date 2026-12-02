@@ -2506,6 +2506,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td>Nach einem Lauf, der Dateien geändert hat: <code>ls -l /var/lib/aide/reports/update-ansible-*</code>; ein zweiter Lauf ohne Änderungen schreibt keine Datei</td>
     <td>Die zwei Tasks aus der Rolle nehmen</td>
   </tr>
+  <tr>
+    <td><strong>Kubernetes-Audit: Exec durch einen ServiceAccount wird protokolliert; Alarm auf die Loopback-Sperre</strong> (Audit-Policy in common_k3s, common_loki). <code>kubectl exec</code> ist seit Kubernetes 1.30 ein GET, und die Policy verwarf GETs von ServiceAccounts vor der Exec-Regel – der Exec-Alarm konnte für sie nie auslösen. Neue Loki-Regel <code>alert-log-lo-guard</code>: Mail, wenn der Kernel <code>nftables LO-GUARD</code> protokolliert (ein fremder Prozess wollte an einen Monitoring-Port auf localhost).</td>
+    <td><code>grep -n 'pods/exec' -B3 /etc/rancher/k3s/audit-policy.yaml</code>: Die Regel steht vor der Regel für <code>system:serviceaccounts</code>. Als nobody: <code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 2 127.0.0.1:9090</code> → die Regel löst innerhalb von 15 Minuten aus (Mail)</td>
+    <td>Alte Reihenfolge der Policy aus der Git-Historie (K3s startet neu); Regel aus <code>gf_loki_alerts.py.j2</code> nehmen</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

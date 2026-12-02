@@ -124,6 +124,11 @@
 # First match wins: secrets stay logged for EVERY reader (the rule sits
 # before the component-read rule), and reads by an admin (system:masters)
 # and every write are still logged.
+# 2026-12-02 (review F11): the exec/attach/portforward rule moved in front of
+# the component-read rules. kubectl exec has been a WebSocket GET since
+# Kubernetes 1.30, so an exec with a ServiceAccount token matched "get by
+# system:serviceaccounts -> None" first and was never logged - exactly the
+# case the Loki alert alert-log-k8s-exec is for.
 - name: K3s | Deploy audit policy (CIS 3.2.1/3.2.2)
   ansible.builtin.copy:
     dest: /etc/rancher/k3s/audit-policy.yaml
@@ -153,6 +158,10 @@
           resources:
             - group: ""
               resources: ["secrets"]
+        - level: Request
+          resources:
+            - group: ""
+              resources: ["pods/exec", "pods/attach", "pods/portforward"]
         - level: None
           verbs: ["get", "list", "watch"]
           users: ["system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy",
@@ -164,10 +173,6 @@
           resources:
             - group: ""
               resources: ["configmaps"]
-        - level: Request
-          resources:
-            - group: ""
-              resources: ["pods/exec", "pods/attach", "pods/portforward"]
         - level: RequestResponse
           resources:
             - group: "rbac.authorization.k8s.io"
