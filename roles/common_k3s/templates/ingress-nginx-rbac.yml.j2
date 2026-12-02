@@ -9,7 +9,13 @@
    they exist before the chart's objects disappear (rbac.create: false), so
    the controller is never without permissions. The ServiceAccount is ours
    too: the chart creates its own only with rbac.create: true (test host
-   2026-12-01: without it the DaemonSet could not create a pod). #}
+   2026-12-01: without it the DaemonSet could not create a pod).
+   "services" is read-only (inside check I4, 2026-12-01): the chart also
+   grants create/update/patch/delete cluster-wide, with which a hijacked
+   controller could delete kube-dns or bend the mariadb/redis Services. The
+   controller only watches Services; if a later chart version needs more,
+   its log says "forbidden". #}
+{% set svc_read = ['get', 'list', 'watch'] %}
 {% set cr = ingress_rbac_chart | selectattr('kind', 'equalto', 'ClusterRole') | first %}
 {% set role = ingress_rbac_chart | selectattr('kind', 'equalto', 'Role') | first %}
 {% set subj = [{'kind': 'ServiceAccount', 'name': 'ingress-nginx-restricted', 'namespace': 'ingress-nginx'}] %}
@@ -27,7 +33,17 @@ metadata:
 rules:
 {% for r in cr.rules %}
 {% set res = r.resources | default([]) | reject('equalto', 'secrets') | list %}
-{% if res | length > 0 %}
+{% set core = '' in (r.apiGroups | default([])) %}
+{% set svc_verbs = r.verbs | default([]) | select('in', svc_read) | list %}
+{% if core and 'services' in res and (r.verbs | default([]) | reject('in', svc_read) | list | length > 0) %}
+{% set rest = res | reject('equalto', 'services') | list %}
+{% if rest | length > 0 %}
+- {{ r | combine({'resources': rest}) | to_json }}
+{% endif %}
+{% if svc_verbs | length > 0 %}
+- {{ r | combine({'resources': ['services'], 'verbs': svc_verbs}) | to_json }}
+{% endif %}
+{% elif res | length > 0 %}
 - {{ r | combine({'resources': res}) | to_json }}
 {% endif %}
 {% endfor %}

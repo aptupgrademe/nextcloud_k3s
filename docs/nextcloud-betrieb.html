@@ -2481,6 +2481,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>sysctl net.ipv6.conf.&lt;Uplink&gt;.accept_redirects net.ipv4.conf.&lt;Uplink&gt;.send_redirects</code> → 0, auch nach einem Neustart</td>
     <td>Die vier Zeilen aus dem Template nehmen, Rollenlauf, danach die Werte von Hand setzen oder neu starten</td>
   </tr>
+  <tr>
+    <td><strong>Ingress-Controller: Services nur lesen</strong> (<code>ingress_rbac_restricted</code>, common_k3s). Die ClusterRole des Charts erlaubte clusterweit auch create/update/patch/delete auf Services; ein übernommener Controller konnte <code>kube-dns</code> löschen oder die Services <code>mariadb</code> und <code>redis</code> umbiegen.</td>
+    <td><code>kubectl auth can-i delete services -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-restricted</code> → no; kein „forbidden“ im Log des Controllers, die Seite antwortet</td>
+    <td><code>ingress_rbac_restricted: false</code> (wieder das RBAC des Charts)</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>
