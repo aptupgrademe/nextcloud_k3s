@@ -93,8 +93,15 @@ data:
       // stay here with the password omitted.
 
       // --- Reverse proxy ---
-      // F5 nginx-ingress forwards requests from its pod IP (k3s_pod_cidr).
-      // Nextcloud extracts the real client IP from X-Forwarded-For sent by those pods.
+      // The ingress controller runs in the host network; its requests reach
+      // the pod from the node's bridge address (first address of the node's
+      // pod subnet), and Nextcloud takes the client IP from its
+      // X-Forwarded-For. The whole pod network is trusted, which is wider
+      // than that one address: any pod allowed to reach port 80 (Collabora)
+      // can set X-Forwarded-For freely (review N6, 2026-12-01). Not narrowed
+      // yet: notify_push reaches Nextcloud through the ingress from its own
+      // pod address, and its self-test expects that address to be skipped as
+      // a trusted proxy - narrowing needs a test on a host with notify_push.
       'trusted_proxies'       => ['{{ k3s_pod_cidr }}'],
       'forwarded_for_headers' => ['HTTP_X_FORWARDED_FOR'],
 
