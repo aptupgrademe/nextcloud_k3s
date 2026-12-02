@@ -2516,6 +2516,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>grep -h gpgkey /etc/yum.repos.d/{mariadb,grafana,rancher-k3s-common}.repo</code> zeigt nur <code>file://</code>; <code>dnf -q makecache --repo grafana</code> ohne Fehler; der nächste Lauf von <code>update-vendor-repos</code> ist sauber</td>
     <td>Die URL wieder in die Repo-Definition eintragen (Git-Historie)</td>
   </tr>
+  <tr>
+    <td><strong>Alloy sieht weniger Geheimnisse</strong> (common_loki, Drop-in <code>hardening.conf</code>). Alloy darf jede Datei lesen (<code>CAP_DAC_READ_SEARCH</code>); in seiner Sperrliste fehlten die Kubelet-Schlüssel, die in Pods eingehängten Secrets, die Konfiguration von Monit, Valkey und Grafana, die Datenbanken, <code>config.php</code> und die Nutzerdaten. Sie sind für den Dienst jetzt unsichtbar. <strong>Startet Alloy neu.</strong></td>
+    <td><code>systemctl is-active alloy</code>; <code>nsenter -t $(pidof alloy) -m ls /var/lib/kubelet</code> (über <code>systemd-run</code>) → Zugriff verweigert; in Grafana Explore kommen weiter neue Zeilen für <code>{job="journal"}</code>, <code>{job="pods"}</code> und <code>{job="k8s_audit"}</code>; <code>ps -eZ | grep alloy</code> unverändert</td>
+    <td>Die ergänzten Zeilen aus dem Drop-in (Rolle) nehmen, Rollenlauf</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

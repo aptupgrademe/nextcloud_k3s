@@ -2493,6 +2493,11 @@ Both verified 2026-09-14.</p>
     <td><code>grep -h gpgkey /etc/yum.repos.d/{mariadb,grafana,rancher-k3s-common}.repo</code> shows only <code>file://</code>; <code>dnf -q makecache --repo grafana</code> without error; the next <code>update-vendor-repos</code> run is clean</td>
     <td>Put the URL back into the repo definition (git history)</td>
   </tr>
+  <tr>
+    <td><strong>Alloy sees fewer secrets</strong> (common_loki, drop-in <code>hardening.conf</code>). Alloy may read any file (<code>CAP_DAC_READ_SEARCH</code>); its deny list had left out the kubelet keys, the Secrets mounted into pods, Monit, Valkey and Grafana configuration, the databases, <code>config.php</code> and the user data. They are now hidden from the service. <strong>Restarts Alloy.</strong></td>
+    <td><code>systemctl is-active alloy</code>; <code>nsenter -t $(pidof alloy) -m ls /var/lib/kubelet</code> (via <code>systemd-run</code>) → permission denied; new log lines still arrive in Grafana Explore for <code>{job="journal"}</code>, <code>{job="pods"}</code> and <code>{job="k8s_audit"}</code>; <code>ps -eZ | grep alloy</code> unchanged</td>
+    <td>Remove the added lines from the drop-in (role), role run</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>

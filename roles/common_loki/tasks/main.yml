@@ -199,6 +199,18 @@
       InaccessiblePaths=-/var/lib/rancher/k3s/server/token -/var/lib/rancher/k3s/server/node-token -/var/lib/rancher/k3s/server/agent-token
       InaccessiblePaths=-/var/lib/rancher/k3s/server/cred -/var/lib/rancher/k3s/server/db -/var/lib/rancher/k3s/server/tls
       InaccessiblePaths=-/var/lib/rancher/k3s/server/etc -/var/lib/rancher/k3s/server/manifests -/var/lib/rancher/k3s/server/static
+      # Added 2026-12-02 (review N9) - the list had forgotten: the kubelet
+      # keys and kubeconfigs (agent/), the Secrets mounted into the pods
+      # (/var/lib/kubelet), Monit and Valkey/Redis configuration (passwords),
+      # Grafana's ini and database, the MariaDB and Valkey data, and the
+      # Nextcloud code directory (config.php) and user data. Still a deny
+      # list: what is not named stays readable (turning it into an allow
+      # list needs a test run of its own).
+      InaccessiblePaths=-/var/lib/rancher/k3s/agent -/var/lib/kubelet -/etc/monitrc -/etc/monit.d -/etc/{{ nextcloud_kv_name | default('redis') }}
+      InaccessiblePaths=-/etc/grafana -/var/lib/grafana -/var/lib/mysql -/var/lib/{{ nextcloud_kv_name | default('redis') }}
+      {% for d in [nextcloud_k3s_www_dir | default(''), nextcloud_data_dir | default('')] | select | list %}
+      InaccessiblePaths=-{{ d }}
+      {% endfor %}
   notify: restart alloy
   ignore_errors: "{{ ansible_check_mode }}"   # first --check: directory not there yet
 
