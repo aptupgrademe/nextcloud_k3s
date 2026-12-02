@@ -69,6 +69,9 @@
     _d_server_hdr:     "{{ _v_headers.stdout | default('') | regex_search('server: ([^\r\n]+)', '\\1') | default([], true) | first | default('(not set)') }}"
     _d_nc_version:     "{{ (_v_status.content | default('{}', true) | from_json).versionstring | default('?') }}"
     _d_bg_mode:        "{{ _v_bg_mode.stdout | default('?') | trim }}"
+    _d_protections: >-
+      {{ 'loopback guard, policies, RBAC, sockets ok' if (_v_protections.stdout_lines | default([]) | last | default('')) == 'RESULT 0'
+         else (_v_protections.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') | default('no result', true)) }}
     _d_richdocuments:  "{{ _v_richdocuments_url.stdout | default('') | trim | default('(empty)', true) }}"
 
 
@@ -143,7 +146,7 @@
         {{ _ok if _r_env | bool else _fail }}  /.env                        HTTP {{ _v_env.stdout | default('?') | trim }}{{ '' if _r_env | bool else _r ~ '  ← must be blocked!' ~ _z }}
         {{ _ok if _r_config | bool else _fail }}  /config/config.php           HTTP {{ _v_config.stdout | default('?') | trim }}{{ '' if _r_config | bool else _r ~ '  ← must be blocked!' ~ _z }}
         {{ _ok if _r_data | bool else _fail }}  /data/                       HTTP {{ _v_data.stdout | default('?') | trim }}{{ '' if _r_data | bool else _r ~ '  ← must be blocked!' ~ _z }}
-        {{ _ok if _r_protections | bool else _fail }}  review protections active    {{ 'loopback guard, policies, RBAC, sockets ok' if _r_protections | bool else _r ~ (_v_protections.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') | default('no result', true)) ~ _z }}
+        {{ _ok if _r_protections | bool else _fail }}  review protections active    {{ _d_protections if _r_protections | bool else _r ~ _d_protections ~ _z }}
 
       {{ _h }}── Nextcloud / Performance ──────────────────────────────────{{ _z }}
         {{ _ok if _r_occ | bool else _fail }}  OCC status                   {{ 'ok' if _r_occ | bool else _r ~ 'ERROR – occ reports not installed!' ~ _z }}
