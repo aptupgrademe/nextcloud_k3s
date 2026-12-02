@@ -128,6 +128,37 @@
     owner: root
     group: root
     mode: "0750"
+    # antivirus_log_t as the policy says; created without it, it inherited
+    # var_log_t (found on test 2026-12-02).
+    setype: antivirus_log_t
+
+# systemd needs a passwd entry for User=33 ("Failed to determine user
+# credentials", status 217/USER - found on test 2026-12-02: the sandboxed scan
+# never started). uid 33 is www-data in the Nextcloud image and owns the
+# data; on the host it is free (EL has only the group 33 "tape"). A system
+# user without login and home makes it resolvable.
+- name: ClamAV | Group with gid 33 (owner group of the Nextcloud data)
+  ansible.builtin.getent:
+    database: group
+    key: "33"
+
+- name: ClamAV | uid 33 is free or already the scan user
+  ansible.builtin.command: getent passwd 33
+  register: clamav_uid33
+  changed_when: false
+  failed_when: clamav_uid33.rc not in [0, 2] or (clamav_uid33.rc == 0 and not clamav_uid33.stdout.startswith('nc-data:'))
+  check_mode: false
+
+- name: ClamAV | System user nc-data (uid 33) for the sandboxed scan
+  ansible.builtin.user:
+    name: nc-data
+    uid: 33
+    group: "{{ ansible_facts.getent_group.keys() | first }}"
+    system: true
+    create_home: false
+    home: /
+    shell: /sbin/nologin
+    comment: "Nextcloud data owner (pod uid 33) for the ClamAV scan"
 
 # nice/ionice keep the scan from competing with the web stack/K3s during the
 # night; --max-filesize/--max-scansize skip implausibly large files (viruses
@@ -172,11 +203,15 @@
       # the data, from the pod) and not as root: users and share uploaders
       # choose what the parsers read, and a parser bug must not become root
       # on the host (found 2026-12-01, review N4). The signatures are 0640
-      # clamupdate, hence the supplementary group. Writes nothing; the
-      # output comes back over the pipe. Under systemd clamscan runs in the
-      # SELinux domain antivirus_t; the module homelab_clamscan lets it read
-      # the pod volumes.
-      systemd-run --wait --pipe --quiet --collect \
+      # clamupdate, hence the supplementary group. Under systemd clamscan
+      # runs in the SELinux domain antivirus_t; the module homelab_clamscan
+      # lets it read the pod volumes. Its output goes to the journal and is
+      # copied into the log afterwards: handed over as a file descriptor
+      # (--pipe, or StandardOutput=file:) nothing arrived, the log stayed
+      # empty while the scan itself worked (tested 2026-12-02).
+      U="nextcloud-clamav-scan-$(date +%Y%m%d%H%M%S)"
+      systemd-run --wait --quiet --collect --unit="$U" \
+        -p StandardOutput=journal -p StandardError=journal \
         -p User=33 -p Group=33 -p SupplementaryGroups=clamupdate \
         -p NoNewPrivileges=yes -p PrivateNetwork=yes -p PrivateTmp=yes \
         -p PrivateDevices=yes -p ProtectSystem=strict -p ProtectHome=yes \
@@ -192,8 +227,9 @@
       {% if clamav.skip_media | bool %}
         --exclude='{{ clamav_skip_regex }}' \
       {% endif %}
-        "$SCAN_DIR" > "$SCAN_LOG" 2>&1
+        "$SCAN_DIR" > /dev/null 2>&1
       RC=$?
+      journalctl _SYSTEMD_UNIT="$U.service" _TRANSPORT=stdout -o cat --no-pager > "$SCAN_LOG"
 
       # Numbers from the summary clamscan prints at the end; empty when the
       # scan never got that far.
