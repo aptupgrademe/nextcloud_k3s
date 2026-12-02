@@ -2491,6 +2491,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>auditctl -l | grep -cE 'sshd_config.d|pod-manifests|monit|preload|local_sbin'</code> → 6; <code>touch /etc/ssh/sshd_config.d/x; rm /etc/ssh/sshd_config.d/x; ausearch -k sshd_config -ts recent</code> zeigt beides</td>
     <td>Zeilen aus <code>hardening.rules</code> nehmen, Rollenlauf</td>
   </tr>
+  <tr>
+    <td><strong>Metadaten-Dienst nur für root, auch vom Host aus</strong> (common_firewall, Output-Chain). Die Forward-Chain hielt die Pods auf; ein Prozess im Host-Netz (Ingress-Controller) erreichte <code>169.254.169.254</code> auf Port 80/443 weiterhin.</td>
+    <td><code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/</code> → sofort 000 (Reset); <code>nft list chain inet filter output | grep 169.254</code> zeigt den Zähler</td>
+    <td>Regel aus <code>fw.nft.j2</code> nehmen, <code>--tags common_firewall</code></td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

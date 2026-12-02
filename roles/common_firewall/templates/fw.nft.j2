@@ -425,6 +425,14 @@ table inet filter {
     # nothing here is a browser that would opportunistically upgrade to
     # HTTP/3. Incoming HTTP/3 (input chain) needs no rule here: its replies
     # are conntrack-established.
+    # Before it: only root reaches a web port on a link-local address, above
+    # all the provider's metadata service (169.254.169.254). The forward
+    # chain already stops the pods; a process in the host network (the
+    # ingress controller, uid 101, or any hijacked service) went through
+    # this chain, where 80/443 are open for every uid (found 2026-12-01,
+    # review F9). cloud-init runs as root and keeps its access; DNS or NTP
+    # on a link-local address are other ports and not affected.
+    ip daddr 169.254.0.0/16 tcp dport { 80, 443 } meta skuid != 0 counter reject with tcp reset
     tcp dport { 80, 443 } ct state new accept
 
     # SMTP submission (msmtp – rkhunter/cron/dnf-automatic on both blog and nextcloud hosts)
