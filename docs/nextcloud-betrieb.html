@@ -2537,7 +2537,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td>Vorher: <code>ls /srv/nextcloud-www/custom_apps</code> auf jedem Host (liegen dort Apps? das notify_push-Binary?). Danach: im Pod als www-data <code>touch /var/www/html/custom_apps/x</code> → „Read-only file system“; die Apps von dort laden weiter; notify_push-Selbsttest grün; ein Update-Lauf mit <code>nextcloud-update.yml</code> aktualisiert Apps weiterhin</td>
     <td><code>nextcloud_custom_apps_readonly: false</code>, next_k3s_deploy laufen lassen</td>
   </tr>
-</table><!-- sec-2026-12-02 -->
+</table>
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>
 <p>

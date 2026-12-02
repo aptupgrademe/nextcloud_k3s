@@ -2514,7 +2514,7 @@ Both verified 2026-09-14.</p>
     <td>Before: <code>ls /srv/nextcloud-www/custom_apps</code> on each host (apps there? the notify_push binary?). After: in the pod as www-data <code>touch /var/www/html/custom_apps/x</code> → "Read-only file system"; the apps from there still load; notify_push self-test green; an update run with <code>nextcloud-update.yml</code> still updates apps</td>
     <td><code>nextcloud_custom_apps_readonly: false</code>, run next_k3s_deploy</td>
   </tr>
-</table><!-- sec-2026-12-02 -->
+</table>
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
 <p>
