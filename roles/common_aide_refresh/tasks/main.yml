@@ -88,6 +88,46 @@
     - aide_db.stat.exists
     - aide_update.rc is defined
 
+# Until 2026-12-02 this refresh threw its report away: whatever had changed
+# since the 04:00 refresh went into the baseline unseen with the next Ansible
+# run - an attacker only had to be done before one (review F10, the same gap
+# M2 closed for the nightly refresh). The report is kept next to the nightly
+# ones; the name update-*.txt lets aide-nightly-update prune it after
+# aide_report_keep_days. Most entries are this run's own changes - the file
+# is there to look up what else was in it.
+- name: AIDE refresh | Directory for the kept reports
+  ansible.builtin.file:
+    path: /var/lib/aide/reports
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: aide_db.stat.exists
+
+- name: AIDE refresh | Keep the report of this refresh
+  ansible.builtin.copy:
+    dest: "/var/lib/aide/reports/update-ansible-{{ now(fmt='%Y-%m-%d_%H%M%S') }}.txt"
+    content: |
+      # aide --update rc={{ aide_update.rc }}, refresh at the end of an Ansible run ({{ ansible_run_tags | join(',') }})
+      {{ aide_update.stdout | default('') }}
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - aide_db.stat.exists
+    - aide_update.rc is defined
+    - aide_update.rc in range(1, 8)
+
+- name: AIDE refresh | Where the report is
+  ansible.builtin.debug:
+    msg: >-
+      AIDE recorded differences since the last baseline (this run's own changes and anything else
+      since 04:00). The report is kept in /var/lib/aide/reports/update-ansible-*.txt (newest file).
+  when:
+    - aide_db.stat.exists
+    - aide_update.rc is defined
+    - aide_update.rc in range(1, 8)
+
 # rc 1-7: this run (or something since the last refresh) changed watched files.
 - name: AIDE refresh | Activate the new baseline (differences were found)
   ansible.builtin.command: mv /var/lib/aide/aide.db.new.gz /var/lib/aide/aide.db.gz

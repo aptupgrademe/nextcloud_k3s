@@ -2501,6 +2501,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>nft list chain inet filter forward | grep cni0</code> zeigt zwei Regeln, die Input-Chain eine; Pods starten und werden bereit, die Seite antwortet, die Prometheus-Targets bleiben oben, <code>kubectl top pod -A</code> funktioniert (metrics-server → Kubelet)</td>
     <td><code>fw_pod_net_iface_guard: false</code>, <code>--tags common_firewall</code> (nötig bei mehr als einem Node)</td>
   </tr>
+  <tr>
+    <td><strong>AIDE: auch der Refresh am Ende eines Ansible-Laufs behält seinen Bericht</strong> (common_aide_refresh). Er übernahm alles, was sich seit 04:00 geändert hatte, spurlos in die Baseline; ein Eindringling musste nur vor dem nächsten Playbook-Lauf fertig sein. Der Bericht liegt unter <code>/var/lib/aide/reports/update-ansible-&lt;Zeit&gt;.txt</code> und wird mit den nächtlichen aufgeräumt (<code>aide_report_keep_days</code>). Keine Mail: Die meisten Einträge sind die Änderungen des Laufs selbst.</td>
+    <td>Nach einem Lauf, der Dateien geändert hat: <code>ls -l /var/lib/aide/reports/update-ansible-*</code>; ein zweiter Lauf ohne Änderungen schreibt keine Datei</td>
+    <td>Die zwei Tasks aus der Rolle nehmen</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

@@ -2478,6 +2478,11 @@ Both verified 2026-09-14.</p>
     <td><code>nft list chain inet filter forward | grep cni0</code> shows two rules, the input chain one; pods start and become ready, the site answers, Prometheus targets stay up, <code>kubectl top pod -A</code> works (metrics-server → kubelet)</td>
     <td><code>fw_pod_net_iface_guard: false</code>, <code>--tags common_firewall</code> (needed with more than one node)</td>
   </tr>
+  <tr>
+    <td><strong>AIDE: the refresh at the end of an Ansible run keeps its report too</strong> (common_aide_refresh). It took everything that had changed since 04:00 into the baseline without a trace; an intruder only had to finish before the next playbook run. The report goes to <code>/var/lib/aide/reports/update-ansible-&lt;time&gt;.txt</code> and is pruned with the nightly ones (<code>aide_report_keep_days</code>). No mail: most entries are the run's own changes.</td>
+    <td>After a run that changed files: <code>ls -l /var/lib/aide/reports/update-ansible-*</code>; a second run without changes writes no file</td>
+    <td>Remove the two tasks from the role</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
