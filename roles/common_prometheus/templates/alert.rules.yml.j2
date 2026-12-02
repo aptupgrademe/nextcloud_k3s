@@ -1,6 +1,10 @@
 # Prometheus alert rules – managed by Ansible (common_prometheus)
-# View active alerts at http://localhost:9090/alerts
-# To receive notifications, configure Alertmanager (not included here).
+# DISPLAY ONLY: there is no Alertmanager, so a firing rule shows up at
+# http://localhost:9090/alerts and nowhere else - nobody is notified (review
+# K8, 2026-12-01: kept on purpose, as a view of the host's state next to the
+# graphs). What mails: Monit, the Grafana alert rules (common_grafana,
+# common_loki) and the heartbeats. Add a rule that should reach someone
+# there, not here.
 groups:
 
   - name: disk

@@ -1164,7 +1164,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   <code>NodeExporterDown</code>), but no Alertmanager is deployed, so a firing
   rule is only visible in the Prometheus web UI – <em>nobody is notified</em>.
   That is deliberate for a single-node setup: Monit already covers the same
-  ground and mails about it. (Grafana's own 19 alert rules and the log alerts, see
+  ground and mails about it. (Grafana's own 20 alert rules and the log alerts, see
   <em>Grafana Alerting</em> below, are a third, independent mail path.)
   Don't rely on the Prometheus rules to wake anyone
   up, and if you ever add an Alertmanager, remove the overlapping Monit checks
@@ -1389,7 +1389,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
 
 <h3>Grafana Alerting</h3>
 <p>
-  Grafana is set up with 19 pre-configured alert rules (plus the log alerts from <code>common_loki</code>) and an email contact point
+  Grafana is set up with 20 pre-configured alert rules (plus the log alerts from <code>common_loki</code>) and an email contact point
   (configured by <code>common_grafana</code>, SMTP credentials from <code>common_msmtp</code>):
 </p>
 <table>

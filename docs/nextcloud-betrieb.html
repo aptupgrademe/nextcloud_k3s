@@ -1170,7 +1170,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   installiert – eine feuernde Regel ist ausschließlich in der
   Prometheus-Weboberfläche sichtbar, <em>niemand wird benachrichtigt</em>.
   Das ist für ein Single-Node-Setup bewusst so: Monit deckt dasselbe ab und
-  mailt darüber. (Die 19 eigenen Alert-Rules von Grafana und die Log-Alarme, siehe unten
+  mailt darüber. (Die 20 eigenen Alert-Rules von Grafana und die Log-Alarme, siehe unten
   <em>Grafana Alerting</em>, sind ein dritter, unabhängiger Mail-Weg.)
   Verlasse dich also nicht darauf, dass die Prometheus-Regeln
   jemanden erreichen – und falls doch einmal ein Alertmanager dazukommt, die
@@ -1395,7 +1395,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
 
 <h3>Grafana Alerting</h3>
 <p>
-  Grafana ist mit 19 vorkonfigurierten Alert-Rules (dazu die Log-Alarme aus <code>common_loki</code>) und einem E-Mail-Kontaktpunkt eingerichtet
+  Grafana ist mit 20 vorkonfigurierten Alert-Rules (dazu die Log-Alarme aus <code>common_loki</code>) und einem E-Mail-Kontaktpunkt eingerichtet
   (konfiguriert durch <code>common_grafana</code>, SMTP-Credentials aus <code>common_msmtp</code>):
 </p>
 <table>
