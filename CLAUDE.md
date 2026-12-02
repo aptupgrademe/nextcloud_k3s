@@ -98,6 +98,13 @@ and in the README. This file only points the way and lists the traps.
   reboot. Clean up downloads/extractions yourself; run scripts from stdin.
 - **`PrivateTmp=yes` and `TemporaryFileSystem=/tmp` must not be combined** –
   the private disk directory wins and the tmpfs is silently ignored.
+- **`systemd-run -p User=<uid>` needs a passwd entry** for that uid, or the unit dies with
+  `217/USER` before the program starts (ClamAV as uid 33, found 2026-12-02 on test: the nightly
+  scan had never run). In such sandboxed units `--pipe` and file descriptors delivered no output;
+  log to the journal of a uniquely named unit and read it with `journalctl _SYSTEMD_UNIT=`.
+- **Check mode cannot see what a real run creates first** (a key file, a download directory, a
+  system user): the first `--check` of a change can fail there although the real run is fine.
+  Compare with the test host's real run before treating it as a bug.
 
 ### nftables and fail2ban
 - **Replace only our own table** (`table inet filter` / `delete table inet
@@ -136,6 +143,9 @@ and in the README. This file only points the way and lists the traps.
   client stacks and many runs: 8 clean downloads proved nothing, and my first suspect (the client) was wrong.
 - In PromQL, `sum` over a container name adds old and new pods during a rollout
   – aggregate `by (pod)`.
+- **A changed ServiceAccount recreates the ingress DaemonSet pod** (hostNetwork, one per host):
+  about 40 s without HTTPS on the larger instance (2026-12-02). Plan it in a quiet hour and restart
+  fail2ban afterwards.
 
 ### Nextcloud
 - **A MariaDB series change is never "just the repo"** (EL9, 10.11 -> 11.8 on 2026-11-23): the 11.x
