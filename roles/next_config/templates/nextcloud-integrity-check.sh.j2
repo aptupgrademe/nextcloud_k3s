@@ -8,6 +8,7 @@
 # every app; "occ integrity:check-core" / "integrity:check-app <app>" compare
 # the files with it and print NOTHING when everything matches. Anything they
 # print is mailed. Silent while clean; heartbeat "nextcloud_integrity".
+# Since 2026-12-02 also: the code against the image as root (further down).
 set -u
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MAILTO="{{ email }}"
@@ -16,9 +17,41 @@ HOST=$(hostname -f 2>/dev/null || hostname)
 # report every night; they are listed in nextcloud_integrity_skip_apps.
 SKIP=" {{ nextcloud_integrity_skip_apps | join(' ') }} "
 
+STATE_DIR=/var/lib/nextcloud-integrity
+mkdir -p -m 700 "$STATE_DIR"
+
+# The newest pod that runs and is not being deleted. "exec deployment/nextcloud"
+# picks any pod of the Deployment - during a rollout that can be the old one
+# in its last 30 seconds (review K2).
+POD=$(k3s kubectl get pod --namespace nextcloud -l app=nextcloud -o json 2>/dev/null | python3 -I -c '
+import json, sys
+pods = [p for p in json.load(sys.stdin)["items"]
+        if p["status"].get("phase") == "Running" and not p["metadata"].get("deletionTimestamp")]
+pods.sort(key=lambda p: p["metadata"]["creationTimestamp"])
+print(pods[-1]["metadata"]["name"] if pods else "")' 2>/dev/null)
+if [ -z "$POD" ]; then
+    echo "No running Nextcloud pod on ${HOST} - nothing was checked tonight." \
+        | /usr/bin/mail -s "[${HOST}] Nextcloud integrity check: no running pod" "$MAILTO"
+    exit 1
+fi
+
 occ() {
-    k3s kubectl exec deployment/nextcloud --namespace nextcloud --container nextcloud-fpm -- \
+    k3s kubectl exec "$POD" --namespace nextcloud --container nextcloud-fpm -- \
         runuser -u www-data -- php /var/www/html/occ "$@" 2>&1
+}
+
+# mail_once <name> <subject>: stdin is the finding. Mails it when it differs
+# from what was mailed last for <name>, and remembers it. A difference that
+# stays (an app updated from the app store, a changed setting) mails once,
+# not every night; a finding that disappears is forgotten, so it mails again
+# if it comes back.
+mail_once() {
+    local f="$STATE_DIR/$1.mailed" new
+    new=$(cat)
+    if [ -z "$new" ]; then rm -f "$f"; return 0; fi
+    if [ -f "$f" ] && [ "$(cat "$f")" = "$new" ]; then return 0; fi
+    printf '%s\n' "$new" | head -n 400 | /usr/bin/mail -s "$2" "$MAILTO" && printf '%s\n' "$new" > "$f"
+    chmod 600 "$f" 2>/dev/null
 }
 
 report=""
@@ -53,5 +86,61 @@ if [ -n "$report" ]; then
         echo "${report}" | head -n 400
     } | /usr/bin/mail -s "[${HOST}] Nextcloud integrity check: differences found" "$MAILTO"
 fi
+# -----------------------------------------------------------------------------
+# Second comparison, one that www-data cannot fake (since 2026-12-02, review
+# F5 part 1). The occ check above runs as www-data with the very code it
+# checks and loads config/*.config.php on the way: whoever can write as
+# www-data changes the checker or drops a config file and it reports nothing.
+# This one runs as root in the container and holds the code against the image
+# layer (/usr/src/nextcloud, where the entrypoint copies it from). Neither
+# that directory nor rsync is writable for www-data.
+#   -rlcn --delete  compare by checksum, change nothing; "*deleting" = a file
+#                   the image does not have, ">f" = changed or missing
+# Left out: data/, config/ (own check below), custom_apps/ and themes/ (not in
+# the image), the entrypoint lock, .htaccess (Nextcloud rewrites it, nginx
+# ignores it), nextcloud_code_compare_exclude, and app directories in apps/
+# that the image does not ship (app store apps) - their NAMES are part of the
+# finding, so a new one mails once.
+# -----------------------------------------------------------------------------
+img=$(k3s kubectl exec "$POD" --namespace nextcloud --container nextcloud-fpm -- sh -c '
+    ex=""; extra=""
+    for d in /var/www/html/apps/*/; do
+        a=$(basename "$d")
+        [ -d "/usr/src/nextcloud/apps/$a" ] || { ex="$ex --exclude=/apps/$a/"; extra="$extra $a"; }
+    done
+    rsync -rlcn --delete --out-format="%i %n" \
+        --exclude=/data/ --exclude=/config/ --exclude=/custom_apps/ --exclude=/themes/ \
+        --exclude=/nextcloud-init-sync.lock --exclude=/.htaccess \
+{% for e in nextcloud_code_compare_exclude %}
+        --exclude="{{ e }}" \
+{% endfor %}
+        $ex /usr/src/nextcloud/ /var/www/html/ || echo "rsync failed with code $?"
+    echo "apps not in the image (not compared, see occ integrity:check-app):${extra:- none}"
+' 2>&1) || img="${img}
+the comparison could not run (kubectl exec failed)"
+img_diff=$(printf '%s\n' "$img" | grep -v '^apps not in the image')
+img_apps=$(printf '%s\n' "$img" | grep '^apps not in the image')
+{
+    if [ -n "$img_diff" ]; then
+        echo "The Nextcloud code on ${HOST} differs from the image it came from"
+        echo "(rsync as root in the pod, /usr/src/nextcloud against /var/www/html)."
+        echo "'*deleting' marks a file the image does not have, '>f' a changed or missing one."
+        echo "Expected after an app was updated from the app store; otherwise look at the files."
+        echo "This mail comes once per state, not every night."
+        echo
+        printf '%s\n' "$img_diff"
+    fi
+} | mail_once image "[${HOST}] Nextcloud code differs from the image"
+# The app store apps: remembered without a mail the first time, mailed when
+# the list changes (a new directory in apps/ is how an extra app arrives).
+if [ -n "$img_apps" ]; then
+    if [ -f "$STATE_DIR/image.apps" ] && [ "$(cat "$STATE_DIR/image.apps")" != "$img_apps" ]; then
+        printf 'App directories in apps/ that the image does not ship changed on %s.\nBefore: %s\nNow:    %s\n' \
+            "$HOST" "$(cat "$STATE_DIR/image.apps")" "$img_apps" \
+            | /usr/bin/mail -s "[${HOST}] Nextcloud: apps outside the image changed" "$MAILTO"
+    fi
+    printf '%s\n' "$img_apps" > "$STATE_DIR/image.apps"
+fi
+
 # The run itself worked (a finding is not a failed run): heartbeat.
 /usr/local/sbin/heartbeat-mark nextcloud_integrity 108000

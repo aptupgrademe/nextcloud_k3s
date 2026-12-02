@@ -2522,6 +2522,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>systemctl is-active alloy</code>; <code>nsenter -t $(pidof alloy) -m ls /var/lib/kubelet</code> (über <code>systemd-run</code>) → Zugriff verweigert; in Grafana Explore kommen weiter neue Zeilen für <code>{job="journal"}</code>, <code>{job="pods"}</code> und <code>{job="k8s_audit"}</code>; <code>ps -eZ | grep alloy</code> unverändert</td>
     <td>Die ergänzten Zeilen aus dem Drop-in (Rolle) nehmen, Rollenlauf</td>
   </tr>
+  <tr>
+    <td><strong>Code-Vergleich mit dem Image, als root</strong> (<code>nextcloud-integrity-check</code>, next_config; <code>nextcloud_code_compare_exclude</code>). <code>occ integrity:check-*</code> läuft als www-data mit dem Code, den es prüft – wer als www-data schreiben kann, schaltet es stumm. Dasselbe Nacht-Skript führt jetzt zusätzlich <code>rsync -rlcn --delete</code> als root im Pod aus, <code>/usr/src/nextcloud</code> (Image) gegen <code>/var/www/html</code>. Eine Datei, die das Image nicht hat, oder eine geänderte wird <em>einmal je Zustand</em> gemailt. Nicht verglichen: <code>data/</code>, <code>config/</code>, <code>custom_apps/</code>, <code>themes/</code>, <code>.htaccess</code> und App-Store-Apps in <code>apps/</code> (ihre Namen werden gemerkt; eine neue löst eine Mail aus). Das Skript nimmt außerdem den neuesten laufenden Pod statt <code>deployment/nextcloud</code>.</td>
+    <td><code>/usr/local/sbin/nextcloud-integrity-check; ls /var/lib/nextcloud-integrity/</code> → <code>image.apps</code>, keine Mail. Dann als www-data im Pod <code>touch /var/www/html/x.php</code> (Code schreibbar) und erneut starten → Mail mit <code>*deleting x.php</code>; Datei wieder löschen. Nach einem App-Store-Update einer mit dem Image gelieferten App: eine Mail, danach den Pfad bis zum nächsten Image in <code>nextcloud_code_compare_exclude</code> eintragen</td>
+    <td>Block aus der Skript-Vorlage nehmen (Rollenlauf); der Zustand unter <code>/var/lib/nextcloud-integrity/</code> kann gelöscht werden</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

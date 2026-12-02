@@ -2499,6 +2499,11 @@ Both verified 2026-09-14.</p>
     <td><code>systemctl is-active alloy</code>; <code>nsenter -t $(pidof alloy) -m ls /var/lib/kubelet</code> (via <code>systemd-run</code>) → permission denied; new log lines still arrive in Grafana Explore for <code>{job="journal"}</code>, <code>{job="pods"}</code> and <code>{job="k8s_audit"}</code>; <code>ps -eZ | grep alloy</code> unchanged</td>
     <td>Remove the added lines from the drop-in (role), role run</td>
   </tr>
+  <tr>
+    <td><strong>Code compared with the image, as root</strong> (<code>nextcloud-integrity-check</code>, next_config; <code>nextcloud_code_compare_exclude</code>). <code>occ integrity:check-*</code> runs as www-data with the code it checks – whoever can write as www-data silences it. The same nightly script now also runs <code>rsync -rlcn --delete</code> as root in the pod, <code>/usr/src/nextcloud</code> (image) against <code>/var/www/html</code>. A file the image does not have, or a changed one, is mailed <em>once per state</em>. Not compared: <code>data/</code>, <code>config/</code>, <code>custom_apps/</code>, <code>themes/</code>, <code>.htaccess</code> and app-store apps in <code>apps/</code> (their names are remembered; a new one mails). The script also picks the newest running pod instead of <code>deployment/nextcloud</code>.</td>
+    <td><code>/usr/local/sbin/nextcloud-integrity-check; ls /var/lib/nextcloud-integrity/</code> → <code>image.apps</code>, no mail. Then as www-data in the pod <code>touch /var/www/html/x.php</code> (code writable) and run again → mail with <code>*deleting x.php</code>; remove the file. After an app-store update of an app shipped with the image: one mail, then add the path to <code>nextcloud_code_compare_exclude</code> until the next image</td>
+    <td>Remove the block from the script template (role run); state in <code>/var/lib/nextcloud-integrity/</code> can be deleted</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
