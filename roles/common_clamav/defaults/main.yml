@@ -32,6 +32,12 @@ clamav_profile:
   hour: "4"
   minute: "30"
 
+# clamscan ends with code 2 when it could not read single files (a file that
+# vanished during the sweep, a broken archive entry). The scan script mails
+# about that from this many errors on; a scan that read nothing at all always
+# mails and sets no heartbeat. Raise it if a busy host mails every night.
+clamav_error_mail_min: 1
+
 # Pure image/video/audio formats the nightly scan skips (matched on the file
 # extension, case-insensitive). They make up most of the data volume (on prod-a
 # ~260 of ~320 GB) but are rarely a malware carrier; documents, archives,

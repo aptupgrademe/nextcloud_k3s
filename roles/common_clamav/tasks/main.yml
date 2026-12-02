@@ -6,16 +6,17 @@
 #          keeps resource usage low on a modest VPS, at the cost of only
 #          catching malware the morning after it was uploaded/synced rather
 #          than instantly. Mirrors rkhunter's philosophy: silent on a clean
-#          run, an email only when something is actually found - detection
-#          only, nothing is deleted or moved automatically.
+#          run, an email only when something is found or the scan itself
+#          failed - detection only, nothing is deleted or moved automatically.
 #          Replaces the former per-stack ClamAV roles, which were
 #          identical apart from the values now in clamav_profiles.
 # =============================================================================
 #
 # How it works: install ClamAV, fetch the virus signatures once (later
 # updates come from the clamav-freshclam service), write a scan script and
-# a cron entry. The script runs clamscan at night with low CPU/IO priority
-# and mails only when something was found.
+# a cron entry. The script runs clamscan at night with low CPU/IO priority,
+# as uid 33 in a sandboxed throwaway unit, and mails only when something was
+# found or the scan did not work.
 #
 # Ansible concepts used here:
 #   Jinja loops building a regex  the media-extension pattern is GENERATED:
@@ -70,6 +71,54 @@
 
 
 # -----------------------------------------------------------------------------
+# SELinux: the scan unit may read the pod volumes
+# -----------------------------------------------------------------------------
+# Started by systemd, clamscan runs as antivirus_t - and that domain may not
+# read container_file_t (found 2026-12-02, second review of the sandbox
+# commit, B1: the scan would have ended with "Permission denied" on the data
+# directory, exit code 2, no mail, heartbeat set). The old root cron job ran
+# as unconfined_t and never met this. Same pattern as homelab_redis_nnp
+# (next_redis); container_file_t comes with container-selinux (common_selinux).
+- name: ClamAV | Policy build tools (selinux-policy-devel)
+  ansible.builtin.dnf:
+    name: selinux-policy-devel
+    state: present
+
+- name: ClamAV | SELinux module source directory
+  ansible.builtin.file:
+    path: /etc/selinux/local/clamav
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: ClamAV | SELinux module source (antivirus_t reads container_file_t)
+  ansible.builtin.copy:
+    src: homelab_clamscan.te
+    dest: /etc/selinux/local/clamav/homelab_clamscan.te
+    owner: root
+    group: root
+    mode: "0600"
+  register: clamav_te
+
+- name: ClamAV | Loaded SELinux modules
+  ansible.builtin.command: semodule -l
+  register: clamav_semodules
+  changed_when: false
+  check_mode: false   # read-only query, also runs in --check
+
+- name: ClamAV | Build and load the SELinux module
+  ansible.builtin.shell: |
+    set -e
+    cd /etc/selinux/local/clamav
+    make -f /usr/share/selinux/devel/Makefile homelab_clamscan.pp >/dev/null
+    semodule -i homelab_clamscan.pp
+    rm -rf tmp   # intermediate files of the devel Makefile (semanage_store_t, flagged by restorecon -n)
+  when: clamav_te is changed or 'homelab_clamscan' not in clamav_semodules.stdout_lines
+  changed_when: true
+
+
+# -----------------------------------------------------------------------------
 # Nightly scan
 # -----------------------------------------------------------------------------
 - name: ClamAV | Ensure log directory exists
@@ -91,9 +140,16 @@
       \.({% for e in clamav_skip_extensions %}{% for ch in e %}{% if ch.isalpha() %}[{{ ch }}{{ ch | upper }}]{% else %}{{ ch }}{% endif %}{% endfor %}{% if not loop.last %}|{% endif %}{% endfor %})$
   when: clamav.skip_media | bool
 
-# clamscan exit codes: 0 = clean, 1 = virus found, 2 = error. Only 1 sends
-# mail; the script always exits 0 so cron does not mail its own error
-# notice on top.
+# clamscan exit codes: 0 = clean, 1 = virus found, 2 = error; anything else
+# means the unit itself did not come up (missing group, seccomp kill,
+# systemd-run failure). The script reads the summary instead of trusting the
+# code alone: until 2026-12-02 everything but 1 counted as "clean", so a scan
+# that could read nothing stayed silent and still set the heartbeat.
+#   no summary / 0 files scanned / unknown code  -> mail "FAILED", exit 1
+#                                                   (no heartbeat, Monit alerts)
+#   FOUND lines                                  -> mail "infected"
+#   single files with errors (code 2)            -> mail from
+#                                                   clamav_error_mail_min errors on
 - name: ClamAV | Deploy nightly scan script
   ansible.builtin.copy:
     dest: "/usr/local/sbin/nextcloud-clamav-scan.sh"
@@ -103,19 +159,23 @@
     content: |
       #!/bin/bash
       # Managed by Ansible (common_clamav) - do not edit manually.
-      # Nightly scan of {{ clamav.label }}. Mails {{ clamav_mail }} only when
-      # clamscan actually finds something (exit code 1) - a clean scan stays
-      # silent, mirroring rkhunter's --report-warnings-only philosophy.
+      # Nightly scan of {{ clamav.label }}. Mails {{ clamav_mail }} when
+      # clamscan finds something or when the scan itself did not work - a
+      # clean scan stays silent, mirroring rkhunter's --report-warnings-only
+      # philosophy.
       set -u
       SCAN_LOG="/var/log/clamav/nextcloud-scan.log"
       SCAN_DIR="{{ clamav.scan_dir }}"
+      HOST="$(hostname -f)"
 
       # The scan runs in a throwaway sandboxed unit as uid 33 (the owner of
       # the data, from the pod) and not as root: users and share uploaders
       # choose what the parsers read, and a parser bug must not become root
       # on the host (found 2026-12-01, review N4). The signatures are 0640
       # clamupdate, hence the supplementary group. Writes nothing; the
-      # output comes back over the pipe.
+      # output comes back over the pipe. Under systemd clamscan runs in the
+      # SELinux domain antivirus_t; the module homelab_clamscan lets it read
+      # the pod volumes.
       systemd-run --wait --pipe --quiet --collect \
         -p User=33 -p Group=33 -p SupplementaryGroups=clamupdate \
         -p NoNewPrivileges=yes -p PrivateNetwork=yes -p PrivateTmp=yes \
@@ -124,7 +184,7 @@
         -p ProtectControlGroups=yes -p RestrictSUIDSGID=yes \
         -p CapabilityBoundingSet= -p SystemCallFilter=@system-service \
         -p Nice=19 -p IOSchedulingClass=idle \
-        clamscan --recursive --infected --no-summary \
+        clamscan --recursive --infected \
         --max-filesize=200M --max-scansize=200M \
       {% for d in clamav.exclude_dirs %}
         --exclude-dir='{{ d }}' \
@@ -135,8 +195,21 @@
         "$SCAN_DIR" > "$SCAN_LOG" 2>&1
       RC=$?
 
-      if [ "$RC" -eq 1 ]; then
-        mail -s "[$(hostname -f)] ClamAV: infected file(s) found in {{ clamav.label }}" {{ clamav_mail }} < "$SCAN_LOG"
+      # Numbers from the summary clamscan prints at the end; empty when the
+      # scan never got that far.
+      SCANNED="$(sed -n 's/^Scanned files: *//p' "$SCAN_LOG" | tail -n 1)"
+      ERRORS="$(sed -n 's/^Total errors: *//p' "$SCAN_LOG" | tail -n 1)"
+      FOUND="$(grep -c ' FOUND$' "$SCAN_LOG")"
+
+      if [ "$RC" -gt 2 ] || ! [ "${SCANNED:-0}" -gt 0 ] 2>/dev/null; then
+        mail -s "[$HOST] ClamAV: scan of {{ clamav.label }} FAILED (code $RC, ${SCANNED:-no} files scanned)" {{ clamav_mail }} < "$SCAN_LOG"
+        exit 1
+      fi
+
+      if [ "$FOUND" -gt 0 ]; then
+        mail -s "[$HOST] ClamAV: infected file(s) found in {{ clamav.label }}" {{ clamav_mail }} < "$SCAN_LOG"
+      elif [ "$RC" -ne 0 ] && [ "${ERRORS:-1}" -ge {{ clamav_error_mail_min | int }} ] 2>/dev/null; then
+        mail -s "[$HOST] ClamAV: scan of {{ clamav.label }} could not read ${ERRORS:-some} file(s)" {{ clamav_mail }} < "$SCAN_LOG"
       fi
 
       exit 0
@@ -146,6 +219,6 @@
     name: "clamav nightly {{ clamav.label }} scan"
     hour: "{{ clamav.hour }}"
     minute: "{{ clamav.minute }}"
-    # heartbeat-mark (common_node_exporter) only when the scan script succeeded
+    # heartbeat-mark (common_node_exporter) only when the scan really ran (the script exits 1 otherwise)
     job: "/usr/local/sbin/nextcloud-clamav-scan.sh && /usr/local/sbin/heartbeat-mark clamav 108000"
     user: root

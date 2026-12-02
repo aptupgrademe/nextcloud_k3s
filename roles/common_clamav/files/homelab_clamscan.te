@@ -1,0 +1,18 @@
+policy_module(homelab_clamscan, 1.0.0)
+
+# Managed by Ansible (common_clamav). The nightly scan runs in a transient
+# systemd unit, so clamscan enters antivirus_t (the distribution policy grants
+# that domain the NoNewPrivileges transition). antivirus_t may read foreign
+# files only with the boolean antivirus_can_scan_system, which would open
+# nearly every file of the host to freshclam as well (a long-running daemon
+# that talks to the network). This module grants the one thing the scan needs:
+# reading the pod volumes (container_file_t). Nothing is written.
+
+gen_require(`
+    type antivirus_t;
+    type container_file_t;
+')
+
+list_dirs_pattern(antivirus_t, container_file_t, container_file_t)
+read_files_pattern(antivirus_t, container_file_t, container_file_t)
+read_lnk_files_pattern(antivirus_t, container_file_t, container_file_t)
