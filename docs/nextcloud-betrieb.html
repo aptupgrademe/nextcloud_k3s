@@ -2532,6 +2532,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>cat /var/lib/nextcloud-integrity/config.baseline</code> listet die Dateien; als www-data im Pod <code>touch /var/www/html/config/zz.config.php</code>, <code>/usr/local/sbin/nextcloud-integrity-check</code> starten → Mail mit dem Dateinamen; Datei löschen, erneut starten → keine Mail. Ein zweiter Playbook-Lauf zeigt für den Baseline-Task <code>changed=0</code></td>
     <td>Einen Zustand von Hand übernehmen: <code>nextcloud-integrity-check --accept-config</code>. Aus: Block aus der Skript-Vorlage und die zwei Tasks nehmen</td>
   </tr>
+  <tr>
+    <td><strong>Auch <code>custom_apps/</code> read-only (vorbereitet, aus)</strong> (<code>nextcloud_custom_apps_readonly</code>; nur zusammen mit <code>nextcloud_code_readonly</code>). Bei read-only Code waren <code>custom_apps/</code> und <code>config/</code> die zwei Orte, an denen www-data noch PHP-Code ablegen kann. Mit dem Schalter bekommen nextcloud-fpm und die Cron-Pods kein schreibbares <code>custom_apps/</code> mehr. <strong>Preis:</strong> Apps lassen sich in der Admin-Oberfläche oder mit <code>occ</code> im laufenden Pod nicht mehr installieren, aktualisieren oder entfernen – dort schreiben nur noch <code>nextcloud-update.yml</code> (Job <code>nextcloud-maintenance</code>) und der Init-Container.</td>
+    <td>Vorher: <code>ls /srv/nextcloud-www/custom_apps</code> auf jedem Host (liegen dort Apps? das notify_push-Binary?). Danach: im Pod als www-data <code>touch /var/www/html/custom_apps/x</code> → „Read-only file system“; die Apps von dort laden weiter; notify_push-Selbsttest grün; ein Update-Lauf mit <code>nextcloud-update.yml</code> aktualisiert Apps weiterhin</td>
+    <td><code>nextcloud_custom_apps_readonly: false</code>, next_k3s_deploy laufen lassen</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

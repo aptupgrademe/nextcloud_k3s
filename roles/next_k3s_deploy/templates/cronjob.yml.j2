@@ -3,6 +3,9 @@
 # The nextcloud-www and nextcloud-data HostPath volumes must be mounted so
 # cron.php can access app files and user data without touching the live pod.
 {% set nc_ro = (nextcloud_code_readonly | bool) and (nc_installed_check.rc | default(1) == 0) %}
+{# custom_apps/ read-only as well (nextcloud_custom_apps_readonly, review F6 part 3): the directory then gets no
+   writable mount of its own and stays part of the read-only code. #}
+{% set nc_ca_ro = nextcloud_custom_apps_readonly | default(false) | bool %}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -80,8 +83,10 @@ spec:
             # (cron.php does not go through the entrypoint, no lock file).
             - name: nextcloud-www-config
               mountPath: /var/www/html/config
+{% if not nc_ca_ro %}
             - name: nextcloud-www-custom-apps
               mountPath: /var/www/html/custom_apps
+{% endif %}
 {% endif %}
             - name: nextcloud-data
               mountPath: /var/www/html/data
@@ -104,10 +109,12 @@ spec:
             hostPath:
               path: {{ nextcloud_k3s_www_dir }}/config
               type: Directory
+{% if not nc_ca_ro %}
           - name: nextcloud-www-custom-apps
             hostPath:
               path: {{ nextcloud_k3s_www_dir }}/custom_apps
               type: Directory
+{% endif %}
 {% endif %}
           - name: nextcloud-data
             hostPath:

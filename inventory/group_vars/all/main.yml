@@ -74,6 +74,17 @@ nextcloud_k3s_www_dir: /srv/nextcloud-www
 # runs writable once.
 nextcloud_code_readonly: false
 
+# custom_apps/ read-only too (review F6 part 3, 2026-12-02; OFF). Only has an
+# effect together with nextcloud_code_readonly. With the code read-only,
+# custom_apps/ and config/ were the two places left where www-data can keep
+# PHP code; this closes the first (config/ has the nightly tripwire). Price:
+# no app can be installed, updated or removed from the admin interface or by
+# occ in the running pod any more - only the Job nextcloud-maintenance
+# (nextcloud-update.yml) and the init container write there. Before switching
+# on, check per host whether apps live in custom_apps/ (ls) and that the
+# notify_push binary, if it lies there, is still found (it is only read).
+nextcloud_custom_apps_readonly: false
+
 # fail2ban -> nftables: ONE set pair per jail, f2b_<name>4 / f2b_<name>6
 # (common_firewall creates the sets and the drop rules, common_fail2ban points
 # each jail's action at its own set). Until 2026-10-21 all jails shared

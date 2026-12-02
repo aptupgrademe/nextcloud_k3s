@@ -2509,6 +2509,11 @@ Both verified 2026-09-14.</p>
     <td><code>cat /var/lib/nextcloud-integrity/config.baseline</code> lists the files; as www-data in the pod <code>touch /var/www/html/config/zz.config.php</code>, run <code>/usr/local/sbin/nextcloud-integrity-check</code> → mail naming the file; remove it, run again → no mail. A second playbook run shows <code>changed=0</code> for the baseline task</td>
     <td>Accept a state by hand: <code>nextcloud-integrity-check --accept-config</code>. Off: remove the block from the script template and the two tasks</td>
   </tr>
+  <tr>
+    <td><strong><code>custom_apps/</code> read-only as well (prepared, off)</strong> (<code>nextcloud_custom_apps_readonly</code>; only together with <code>nextcloud_code_readonly</code>). With read-only code, <code>custom_apps/</code> and <code>config/</code> were the two places where www-data can still keep PHP code. With the switch on, nextcloud-fpm and the cron pods no longer get a writable <code>custom_apps/</code>. <strong>Price:</strong> apps can no longer be installed, updated or removed in the admin interface or with <code>occ</code> in the running pod – only <code>nextcloud-update.yml</code> (Job <code>nextcloud-maintenance</code>) and the init container write there.</td>
+    <td>Before: <code>ls /srv/nextcloud-www/custom_apps</code> on each host (apps there? the notify_push binary?). After: in the pod as www-data <code>touch /var/www/html/custom_apps/x</code> → "Read-only file system"; the apps from there still load; notify_push self-test green; an update run with <code>nextcloud-update.yml</code> still updates apps</td>
+    <td><code>nextcloud_custom_apps_readonly: false</code>, run next_k3s_deploy</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
