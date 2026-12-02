@@ -15,6 +15,13 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      # A cron.php that hangs (lock, dead database connection) blocked every
+      # later run through concurrencyPolicy: Forbid, and only Nextcloud's
+      # admin overview showed it (review K5, 2026-12-01). After this time the
+      # Job is ended as failed and the next schedule starts a fresh one; the
+      # Grafana rule alert-nextcloud-cron mails when no run has succeeded for
+      # 30 minutes.
+      activeDeadlineSeconds: {{ nextcloud_cron_deadline_seconds | int }}
       template:
         metadata:
           # Selected by nextcloud-cron-netpol (networkpolicy.yml.j2).
@@ -27,6 +34,13 @@ spec:
           containers:
           - name: cron
             image: {{ nextcloud_image_fpm }}
+            # Requests only: they tell the scheduler what a run normally needs.
+            # No limit - cron.php is bounded by PHP's own memory_limit, and a
+            # limit set too low would kill long background jobs.
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
             # SETUID/SETGID are load-bearing here: the command below runs
             # runuser to drop from root to www-data, which fails outright
             # without them. The remaining three match the fpm container so

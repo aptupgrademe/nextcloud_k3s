@@ -37,6 +37,11 @@ nextcloud_preview_jpeg_quality: 70
 # host_vars - on prod-a and prod-b since their K3s cutover (self-test passes).
 nextcloud_notify_push_enabled: false
 
+# Upper run time of one cron.php run (CronJob activeDeadlineSeconds). cron.php
+# normally finishes within minutes; a run that is still there after an hour
+# hangs and would block all later runs (concurrencyPolicy: Forbid).
+nextcloud_cron_deadline_seconds: 3600
+
 # App users land on after login ('files', 'dashboard', ...). Empty = Nextcloud's
 # own default (the dashboard). Written as 'defaultapp' into custom.config.php.
 nextcloud_default_app: ""
