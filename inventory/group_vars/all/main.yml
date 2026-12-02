@@ -165,6 +165,11 @@ ingress_worker_shutdown_timeout: ""
 # =============================================================================
 k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
 
+# Where the roles download and unpack release archives on the host (Prometheus,
+# the exporters, Helm). Mode 0700 root: until 2026-12-02 this was /tmp, with
+# fixed names and the archive's foreign owner (inside check I7, review N10).
+download_dir: /root/.ansible/downloads
+
 # =============================================================================
 # Monitoring
 # =============================================================================

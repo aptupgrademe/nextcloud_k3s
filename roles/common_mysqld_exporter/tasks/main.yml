@@ -50,13 +50,25 @@
   check_mode: false   # read-only query, also runs in --check
   failed_when: false  # not installed yet -> empty, so it gets installed
 
+# Download and unpack in a directory only root can enter, not in /tmp: the
+# archives carry a foreign owner (uid 1001, on these hosts the uid Collabora
+# runs as), and a fixed path in a world-writable directory lets a local user
+# put something there first (found 2026-12-01, inside check I7, review N10).
+- name: mysqld_exporter | Download directory (root only)
+  ansible.builtin.file:
+    path: "{{ download_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 - name: mysqld_exporter | Download archive
   when: (mysqld_exporter_installed_version.stdout | trim) != mysqld_exporter_version
   ansible.builtin.get_url:
     url: "https://github.com/prometheus/mysqld_exporter/releases/download/\
           v{{ mysqld_exporter_version }}/\
           mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64.tar.gz"
-    dest: "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
+    dest: "{{ download_dir }}/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
     mode: "0644"
     # Pinned SHA-256 since 2026-12-01 (review N1; versions.yml): the release's
     # own sha256 list came from the same place as the file, so it caught
@@ -68,23 +80,35 @@
     - (mysqld_exporter_installed_version.stdout | trim) != mysqld_exporter_version
     - not ansible_check_mode   # --check downloads nothing, so there is nothing to unpack
   ansible.builtin.unarchive:
-    src: "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
-    dest: /tmp
+    src: "{{ download_dir }}/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
+    dest: "{{ download_dir }}"
     remote_src: true
-    creates: "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64/mysqld_exporter"
+    owner: root
+    group: root
+    creates: "{{ download_dir }}/mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64/mysqld_exporter"
 
 - name: mysqld_exporter | Install binary
   when:
     - (mysqld_exporter_installed_version.stdout | trim) != mysqld_exporter_version
     - not ansible_check_mode   # --check downloads nothing, so there is nothing to unpack
   ansible.builtin.copy:
-    src: "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64/mysqld_exporter"
+    src: "{{ download_dir }}/mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64/mysqld_exporter"
     dest: /usr/local/bin/mysqld_exporter
     owner: root
     group: root
     mode: "0755"
     remote_src: true
   notify: restart mysqld_exporter
+
+- name: mysqld_exporter | Remove the download and what older versions of this role left in /tmp
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ download_dir }}/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
+    - "{{ download_dir }}/mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64"
+    - "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.tar.gz"
+    - "/tmp/mysqld_exporter-{{ mysqld_exporter_version }}.linux-amd64"
 
 
 # mode 0600 + owner mysqld_exporter: only the exporter (and root) can read

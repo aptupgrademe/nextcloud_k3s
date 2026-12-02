@@ -77,12 +77,14 @@
 - name: Ingress | Seed self-signed placeholder for any TLS secret cert-manager hasn't issued yet
   ansible.builtin.shell: |
     set -e
+    # own directory (mode 0700) instead of fixed names in /tmp (review N10)
+    d=$(mktemp -d /root/.placeholder-tls.XXXXXX)
+    trap 'rm -rf "$d"' EXIT
     openssl req -x509 -nodes -newkey rsa:2048 -days 7 \
-      -keyout /tmp/placeholder.key -out /tmp/placeholder.crt \
+      -keyout "$d/placeholder.key" -out "$d/placeholder.crt" \
       -subj "/CN={{ item.item.host }}"
     k3s kubectl create secret tls {{ item.item.secret }} \
-      --cert=/tmp/placeholder.crt --key=/tmp/placeholder.key -n nextcloud
-    rm -f /tmp/placeholder.crt /tmp/placeholder.key
+      --cert="$d/placeholder.crt" --key="$d/placeholder.key" -n nextcloud
   loop: "{{ nc_tls_secret_check.results }}"
   loop_control:
     label: "{{ item.item.secret }}"

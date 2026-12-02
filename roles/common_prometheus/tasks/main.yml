@@ -86,6 +86,18 @@
   check_mode: false   # read-only query, also runs in --check
   failed_when: false  # not installed yet -> empty, so it gets installed
 
+# Download and unpack in a directory only root can enter, not in /tmp: the
+# archives carry a foreign owner (uid 1001, on these hosts the uid Collabora
+# runs as), and a fixed path in a world-writable directory lets a local user
+# put something there first (found 2026-12-01, inside check I7, review N10).
+- name: Prometheus | Download directory (root only)
+  ansible.builtin.file:
+    path: "{{ download_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 # get_url downloads to the server itself (not to the controller). The
 # URL is split over three lines with a trailing backslash: in a YAML
 # double-quoted string that joins the lines without spaces.
@@ -95,7 +107,7 @@
     url: "https://github.com/prometheus/prometheus/releases/download/\
           v{{ prometheus_version }}/\
           prometheus-{{ prometheus_version }}.linux-amd64.tar.gz"
-    dest: "/tmp/prometheus-{{ prometheus_version }}.tar.gz"
+    dest: "{{ download_dir }}/prometheus-{{ prometheus_version }}.tar.gz"
     mode: "0644"
     # Pinned SHA-256 since 2026-12-01 (review N1; versions.yml): the release's
     # own sha256 list came from the same place as the file, so it caught
@@ -110,10 +122,12 @@
     - (prometheus_installed_version.stdout | trim) != prometheus_version
     - not ansible_check_mode   # --check downloads nothing, so there is nothing to unpack
   ansible.builtin.unarchive:
-    src: "/tmp/prometheus-{{ prometheus_version }}.tar.gz"
-    dest: /tmp
+    src: "{{ download_dir }}/prometheus-{{ prometheus_version }}.tar.gz"
+    dest: "{{ download_dir }}"
     remote_src: true
-    creates: "/tmp/prometheus-{{ prometheus_version }}.linux-amd64/prometheus"
+    owner: root
+    group: root
+    creates: "{{ download_dir }}/prometheus-{{ prometheus_version }}.linux-amd64/prometheus"
 
 # Copies prometheus + promtool (config checker) out of the unpacked
 # folder. Only this task notifies the restart - the download alone does
@@ -123,7 +137,7 @@
     - (prometheus_installed_version.stdout | trim) != prometheus_version
     - not ansible_check_mode   # --check downloads nothing, so there is nothing to unpack
   ansible.builtin.copy:
-    src: "/tmp/prometheus-{{ prometheus_version }}.linux-amd64/{{ item }}"
+    src: "{{ download_dir }}/prometheus-{{ prometheus_version }}.linux-amd64/{{ item }}"
     dest: "/usr/local/bin/{{ item }}"
     owner: root
     group: root
@@ -133,6 +147,16 @@
     - prometheus
     - promtool
   notify: restart prometheus
+
+- name: Prometheus | Remove the download and what older versions of this role left in /tmp
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ download_dir }}/prometheus-{{ prometheus_version }}.tar.gz"
+    - "{{ download_dir }}/prometheus-{{ prometheus_version }}.linux-amd64"
+    - "/tmp/prometheus-{{ prometheus_version }}.tar.gz"
+    - "/tmp/prometheus-{{ prometheus_version }}.linux-amd64"
 
 
 # templates/prometheus.yml.j2 decides per host type which exporters are

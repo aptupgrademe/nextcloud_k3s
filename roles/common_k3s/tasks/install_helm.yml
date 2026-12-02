@@ -34,10 +34,22 @@
   check_mode: false   # read-only query, also runs in --check
   failed_when: false
 
+# Download and unpack in a directory only root can enter, not in /tmp: the
+# archives carry a foreign owner (uid 1001, on these hosts the uid Collabora
+# runs as), and a fixed path in a world-writable directory lets a local user
+# put something there first (found 2026-12-01, inside check I7, review N10).
+- name: Helm | Download directory (root only)
+  ansible.builtin.file:
+    path: "{{ download_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 - name: Helm | Download release tarball (install or upgrade to {{ helm_version }})
   ansible.builtin.get_url:
     url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
-    dest: /tmp/helm.tar.gz
+    dest: "{{ download_dir }}/helm.tar.gz"
     # Pinned SHA-256 since 2026-12-01 (review N1; versions.yml): the release's
     # own sha256 list came from the same place as the file, so it caught
     # transfer errors but not a swapped release.
@@ -48,16 +60,18 @@
 
 - name: Helm | Extract release tarball
   ansible.builtin.unarchive:
-    src: /tmp/helm.tar.gz
-    dest: /tmp
+    src: "{{ download_dir }}/helm.tar.gz"
+    dest: "{{ download_dir }}"
     remote_src: true
+    owner: root
+    group: root
   when:
     - helm_download.changed | default(false)
     - not ansible_check_mode   # --check downloads nothing, so there is nothing to unpack
 
 - name: Helm | Install/upgrade binary to /usr/local/bin
   ansible.builtin.copy:
-    src: /tmp/linux-amd64/helm
+    src: "{{ download_dir }}/linux-amd64/helm"
     dest: /usr/local/bin/helm
     mode: "0755"
     owner: root
@@ -72,8 +86,8 @@
     path: "{{ item }}"
     state: absent
   loop:
-    - /tmp/helm.tar.gz
-    - /tmp/linux-amd64
+    - "{{ download_dir }}/helm.tar.gz"
+    - "{{ download_dir }}/linux-amd64"
   when: helm_download.changed | default(false)
 
 # -----------------------------------------------------------------------------
@@ -102,7 +116,7 @@
     - name: Helm | Download the helm-diff release archive (checksum-verified)
       ansible.builtin.get_url:
         url: "https://github.com/databus23/helm-diff/releases/download/v{{ helm_diff_version }}/diff-{{ helm_diff_version }}-linux-amd64.tgz"
-        dest: /tmp/helm-diff.tgz
+        dest: "{{ download_dir }}/helm-diff.tgz"
         checksum: "sha256:{{ helm_diff_sha256 }}"
         mode: "0644"
 
@@ -122,7 +136,7 @@
 
     - name: Helm | Unpack the helm-diff plugin
       ansible.builtin.unarchive:
-        src: /tmp/helm-diff.tgz
+        src: "{{ download_dir }}/helm-diff.tgz"
         dest: /root/.local/share/helm/plugins
         remote_src: true
         owner: root
@@ -131,7 +145,7 @@
 
     - name: Helm | Clean up the helm-diff archive
       ansible.builtin.file:
-        path: /tmp/helm-diff.tgz
+        path: "{{ download_dir }}/helm-diff.tgz"
         state: absent
 
 - name: Helm | Set KUBECONFIG for Helm commands (K3s writes here)

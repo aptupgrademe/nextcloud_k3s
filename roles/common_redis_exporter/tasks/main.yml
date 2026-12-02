@@ -27,13 +27,25 @@
   check_mode: false   # read-only query, also runs in --check
   failed_when: false  # not installed yet -> empty, so it gets installed
 
+# Download and unpack in a directory only root can enter, not in /tmp: the
+# archives carry a foreign owner (uid 1001, on these hosts the uid Collabora
+# runs as), and a fixed path in a world-writable directory lets a local user
+# put something there first (found 2026-12-01, inside check I7, review N10).
+- name: redis_exporter | Download directory (root only)
+  ansible.builtin.file:
+    path: "{{ download_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
 - name: redis_exporter | Download archive
   when: (redis_exporter_installed_version.stdout | trim) != redis_exporter_version
   ansible.builtin.get_url:
     url: "https://github.com/oliver006/redis_exporter/releases/download/\
           v{{ redis_exporter_version }}/\
           redis_exporter-v{{ redis_exporter_version }}.linux-amd64.tar.gz"
-    dest: "/tmp/redis_exporter-{{ redis_exporter_version }}.tar.gz"
+    dest: "{{ download_dir }}/redis_exporter-{{ redis_exporter_version }}.tar.gz"
     mode: "0644"
     # Pinned SHA-256 since 2026-12-01 (review N1; versions.yml): the release's
     # own sha256 list came from the same place as the file, so it caught
@@ -45,17 +57,19 @@
     - (redis_exporter_installed_version.stdout | trim) != redis_exporter_version
     - not ansible_check_mode   # --check downloads nothing, so there is nothing to unpack
   ansible.builtin.unarchive:
-    src: "/tmp/redis_exporter-{{ redis_exporter_version }}.tar.gz"
-    dest: /tmp
+    src: "{{ download_dir }}/redis_exporter-{{ redis_exporter_version }}.tar.gz"
+    dest: "{{ download_dir }}"
     remote_src: true
-    creates: "/tmp/redis_exporter-v{{ redis_exporter_version }}.linux-amd64/redis_exporter"
+    owner: root
+    group: root
+    creates: "{{ download_dir }}/redis_exporter-v{{ redis_exporter_version }}.linux-amd64/redis_exporter"
 
 - name: redis_exporter | Install binary
   when:
     - (redis_exporter_installed_version.stdout | trim) != redis_exporter_version
     - not ansible_check_mode
   ansible.builtin.copy:
-    src: "/tmp/redis_exporter-v{{ redis_exporter_version }}.linux-amd64/redis_exporter"
+    src: "{{ download_dir }}/redis_exporter-v{{ redis_exporter_version }}.linux-amd64/redis_exporter"
     dest: /usr/local/bin/redis_exporter
     owner: root
     group: root
@@ -63,11 +77,13 @@
     remote_src: true
   notify: restart redis_exporter
 
-- name: redis_exporter | Remove the download (/tmp is on disk, CLAUDE.md)
+- name: redis_exporter | Remove the download and what older versions of this role left in /tmp
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop:
+    - "{{ download_dir }}/redis_exporter-{{ redis_exporter_version }}.tar.gz"
+    - "{{ download_dir }}/redis_exporter-v{{ redis_exporter_version }}.linux-amd64"
     - "/tmp/redis_exporter-{{ redis_exporter_version }}.tar.gz"
     - "/tmp/redis_exporter-v{{ redis_exporter_version }}.linux-amd64"
 
