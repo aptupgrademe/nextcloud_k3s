@@ -484,6 +484,36 @@
     login_password: "{{ mysql_root_password }}"
   no_log: true
 
+# Dropping the database does not drop the rights on it: mariadb-install-db
+# writes two rows into mysql.db (empty user = every account, MariaDB 11 shows
+# them as grants of the role PUBLIC) for 'test' and 'test\_%'. Every account
+# could read, write, create and drop in any database whose name starts with
+# "test_" - on a host whose Nextcloud database is called that way, the
+# exporter account (global PROCESS only) could do anything in it (found
+# 2026-12-01 on the test host, inside check I2). Rows of named users are not
+# touched. mysql.db is only re-read on FLUSH PRIVILEGES, hence the second task.
+- name: MariaDB | Remove the installer's rights for every account on test and test_%
+  community.mysql.mysql_query:
+    query: DELETE FROM mysql.db WHERE User = '' AND Db IN (%s, %s)
+    positional_args:
+      - test
+      - 'test\_%'
+    login_unix_socket: "{{ mariadb_socket }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  register: mariadb_test_grants
+  changed_when: (mariadb_test_grants.rowcount | default([0]) | first | int) > 0
+  no_log: true
+
+- name: MariaDB | Reload the grant tables after removing the test rights
+  community.mysql.mysql_query:
+    query: FLUSH PRIVILEGES
+    login_unix_socket: "{{ mariadb_socket }}"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mariadb_test_grants is changed
+  no_log: true
+
 
 # -----------------------------------------------------------------------------
 # Prometheus exporter user (idempotent: mysql_user creates or corrects it)

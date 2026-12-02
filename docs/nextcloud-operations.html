@@ -2448,6 +2448,11 @@ Both verified 2026-09-14.</p>
     <td><code>aide --path-check=f:/etc/ssh/sshd_config.d/00-hardening.conf</code> shows a rule with <code>sha512</code>; read the reports in <code>/var/lib/aide/reports/</code> for three nights on the test server</td>
     <td>Remove the line from <code>aide_content_rules</code> (or set the list empty), role run, then <code>common_aide_refresh</code></td>
   </tr>
+  <tr>
+    <td><strong>MariaDB: no rights for every account on <code>test</code> and <code>test_%</code></strong> (next_mariadb). The installer's two rows in <code>mysql.db</code> stayed after the <code>test</code> database was dropped; any account, the exporter's too, had full rights in every database whose name starts with <code>test_</code>.</td>
+    <td><code>mariadb -e "SELECT Db,User FROM mysql.db WHERE User=''"</code> returns nothing; Nextcloud still works (<code>occ status</code>)</td>
+    <td>Not intended; the rows only come back with <code>mariadb-install-db</code></td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>

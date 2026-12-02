@@ -2465,11 +2465,16 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   Testserver, ein Host nach dem anderen, danach <code>--tags common_rkhunter,common_aide_refresh</code>.
 </p>
 <table>
-  <tr><th>Änderung (Schalter)</th><th>Wie prüfen</th><th>Zurück</th></tr>
+  <tr><th>Änderung (Schalter)</th><th>So prüft man es</th><th>Zurück</th></tr>
   <tr>
     <td><strong>AIDE prüft den Inhalt der Konfiguration, die als root läuft</strong> (<code>aide_content_rules</code>, common_cis_hardening). Die Datei der Distribution prüfte den größten Teil von <code>/etc</code> und die Punkt-Dateien von root nur auf Rechte und hatte keine Regel für die K3s-Manifest-Verzeichnisse: Eine geänderte sshd-Drop-in-Datei, Monit-Prüfung oder fail2ban-Aktion stand in keinem Bericht. Jetzt mit Hash: <code>/etc/ssh</code>, Monit, fail2ban, MariaDB, Valkey, Grafana, Prometheus, Loki, Alloy, nftables, <code>/etc/rancher</code>, <code>/root/.ssh</code>, die Shell-Profile von root und die K3s-Manifeste.</td>
     <td><code>aide --path-check=f:/etc/ssh/sshd_config.d/00-hardening.conf</code> zeigt eine Regel mit <code>sha512</code>; auf dem Testserver drei Nächte die Berichte in <code>/var/lib/aide/reports/</code> lesen</td>
     <td>Zeile aus <code>aide_content_rules</code> nehmen (oder die Liste leeren), Rollenlauf, danach <code>common_aide_refresh</code></td>
+  </tr>
+  <tr>
+    <td><strong>MariaDB: keine Rechte für alle Konten auf <code>test</code> und <code>test_%</code></strong> (next_mariadb). Die zwei Zeilen des Installers in <code>mysql.db</code> blieben stehen, nachdem die Datenbank <code>test</code> gelöscht war; jedes Konto, auch das des Exporters, hatte volle Rechte in jeder Datenbank, deren Name mit <code>test_</code> beginnt.</td>
+    <td><code>mariadb -e "SELECT Db,User FROM mysql.db WHERE User=''"</code> liefert nichts; Nextcloud läuft weiter (<code>occ status</code>)</td>
+    <td>Nicht vorgesehen; die Zeilen kommen nur mit <code>mariadb-install-db</code> zurück</td>
   </tr>
 </table><!-- sec-2026-12-02 -->
 
