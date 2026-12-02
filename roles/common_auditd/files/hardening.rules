@@ -18,6 +18,9 @@
 
 # --- SSH daemon configuration ---
 -w /etc/ssh/sshd_config -p wa -k sshd_config
+# The effective settings live in the drop-in directory (00-hardening.conf,
+# common_ssh); until 2026-12-02 only the main file was watched (inside check I6).
+-w /etc/ssh/sshd_config.d/ -p wa -k sshd_config
 
 # --- Cron / scheduled tasks ---
 -w /etc/cron.d/         -p wa -k cron
@@ -49,6 +52,9 @@
 # far too noisy (k3s/kubectl read it constantly).
 -w /etc/rancher/k3s/                       -p wa -k k3s_config
 -w /var/lib/rancher/k3s/server/manifests/  -p wa -k k3s_manifests
+# Static pods: the kubelet starts whatever lies here, without the API (and so
+# without the image policy and the API audit log).
+-w /var/lib/rancher/k3s/agent/pod-manifests/ -p wa -k k3s_manifests
 -w /var/lib/rancher/k3s/server/token       -p wa -k k3s_token
 -w /var/lib/rancher/k3s/server/tls/        -p wa -k k3s_tls
 
@@ -62,6 +68,18 @@
 # (ausearch -k systemd_units).
 -w /root/.ssh/                             -p wa -k ssh_keys
 -w /etc/systemd/system/                    -p wa -k systemd_units
+
+# --- Things that run as root on their own (since 2026-12-02, inside check I6) ---
+# Monit runs the programs named in its checks as root; a library named in
+# /etc/ld.so.preload is loaded into every process; the scripts in
+# /usr/local/sbin are what cron, the timers and Monit start. Logged only
+# (ausearch -k monit_config / preload / local_sbin): playbook runs write the
+# first and the last. A watch on a file that does not exist yet (ld.so.preload)
+# is accepted as long as its directory exists.
+-w /etc/monitrc                            -p wa -k monit_config
+-w /etc/monit.d/                           -p wa -k monit_config
+-w /etc/ld.so.preload                      -p wa -k preload
+-w /usr/local/sbin/                        -p wa -k local_sbin
 
 # --- Make the configuration immutable (requires reboot to change rules) ---
 # Uncomment to lock audit configuration after applying:

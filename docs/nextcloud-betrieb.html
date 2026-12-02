@@ -2486,6 +2486,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>kubectl auth can-i delete services -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-restricted</code> → no; kein „forbidden“ im Log des Controllers, die Seite antwortet</td>
     <td><code>ingress_rbac_restricted: false</code> (wieder das RBAC des Charts)</td>
   </tr>
+  <tr>
+    <td><strong>auditd beobachtet die wirksame sshd-Konfiguration und mehr von dem, was als root läuft</strong> (common_auditd, <code>hardening.rules</code>): <code>/etc/ssh/sshd_config.d/</code> (Schlüssel <code>sshd_config</code>), das Verzeichnis für statische Pods <code>agent/pod-manifests</code> (Schlüssel <code>k3s_manifests</code>, wird gemailt), die Monit-Konfiguration (<code>monit_config</code>), <code>/etc/ld.so.preload</code> (<code>preload</code>) und <code>/usr/local/sbin</code> (<code>local_sbin</code>); die letzten drei werden nur protokolliert.</td>
+    <td><code>auditctl -l | grep -cE 'sshd_config.d|pod-manifests|monit|preload|local_sbin'</code> → 6; <code>touch /etc/ssh/sshd_config.d/x; rm /etc/ssh/sshd_config.d/x; ausearch -k sshd_config -ts recent</code> zeigt beides</td>
+    <td>Zeilen aus <code>hardening.rules</code> nehmen, Rollenlauf</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

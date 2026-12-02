@@ -2463,6 +2463,11 @@ Both verified 2026-09-14.</p>
     <td><code>kubectl auth can-i delete services -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-restricted</code> → no; no "forbidden" in the controller log, the site answers</td>
     <td><code>ingress_rbac_restricted: false</code> (the chart's own RBAC again)</td>
   </tr>
+  <tr>
+    <td><strong>auditd watches the effective sshd configuration and more of what runs as root</strong> (common_auditd, <code>hardening.rules</code>): <code>/etc/ssh/sshd_config.d/</code> (key <code>sshd_config</code>), the static pod directory <code>agent/pod-manifests</code> (key <code>k3s_manifests</code>, mailed), Monit's configuration (<code>monit_config</code>), <code>/etc/ld.so.preload</code> (<code>preload</code>) and <code>/usr/local/sbin</code> (<code>local_sbin</code>); the last three are logged only.</td>
+    <td><code>auditctl -l | grep -cE 'sshd_config.d|pod-manifests|monit|preload|local_sbin'</code> → 6; <code>touch /etc/ssh/sshd_config.d/x; rm /etc/ssh/sshd_config.d/x; ausearch -k sshd_config -ts recent</code> shows both</td>
+    <td>Remove the lines from <code>hardening.rules</code>, role run</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
