@@ -681,6 +681,24 @@
       /usr/sbin/{{ t }} p+i+n+u+g+s+b+acl+xattrs+sha512
       {% endfor %}
 
+# The distribution's aide.conf checks most of /etc and root's dot files with
+# PERMS only (owner, mode, SELinux label - no hash, size or time), and has no
+# rule at all for the K3s manifest directories. A changed sshd drop-in, Monit
+# check or fail2ban action - all run as root - showed up in no AIDE report
+# (found 2026-12-01 with "aide --path-check" on the test host, inside check
+# I1). The more specific rule wins over "/etc PERMS". Every file below is
+# written by Ansible, so it only changes in runs that end with
+# common_aide_refresh, or by a package update, which the nightly refresh
+# explains through rpm. Check a path with: aide --path-check=f:<path>
+- name: CIS | AIDE checks the content of the files that run as root or guard the host
+  ansible.builtin.blockinfile:
+    path: /etc/aide.conf
+    marker: "# {mark} ANSIBLE MANAGED: content checks for root-run configuration (review I1)"
+    block: |
+      {% for r in aide_content_rules %}
+      {{ r }}
+      {% endfor %}
+
 # configure_custom_crypto_policy_cis: DEFAULT minus CBC ciphers and weak MACs
 # for SSH (this also drops the hmac-sha1 MACs the server offered) and minus
 # 128-bit MACs. Modern clients use AEAD ciphers and sha2 MACs; tested with the

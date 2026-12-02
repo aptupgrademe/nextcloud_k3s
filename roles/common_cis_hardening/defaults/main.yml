@@ -36,6 +36,37 @@ aide_update_dnf_side_effects:
   - '^/usr/share/info/dir$'
   - '^/usr/lib/fontconfig/cache/'
 
+# Selection lines added to aide.conf for paths the distribution file checks
+# with PERMS only or not at all (review I1, see the task). NORMAL = hash,
+# size, times, inode and permissions; CONTENT = hash and file type only,
+# where K3s rewrites the same content at every start. The SSH country list is
+# rebuilt weekly by ssh-geo-update and keeps PERMS. A path that does not
+# exist on a host is simply not matched.
+aide_content_rules:
+  - '/etc/ssh NORMAL'
+  - '/etc/monitrc$ NORMAL'
+  - '/etc/monit.d NORMAL'
+  - '/etc/fail2ban NORMAL'
+  - '/etc/selinux/config$ NORMAL'
+  - '/etc/rancher CONTENT'
+  - '/etc/msmtprc$ NORMAL'
+  - '/etc/my.cnf$ NORMAL'
+  - '/etc/my.cnf.d NORMAL'
+  - '/etc/{{ nextcloud_kv_name | default("redis") }} NORMAL'
+  - '/etc/grafana NORMAL'
+  - '/etc/prometheus NORMAL'
+  - '/etc/loki NORMAL'
+  - '/etc/alloy NORMAL'
+  - '/etc/nftables NORMAL'
+  - '/etc/nftables/ssh-geo\.nft$ PERMS'
+  - '/etc/environment$ NORMAL'
+  - '/etc/nsswitch.conf$ NORMAL'
+  - '/etc/ld.so.preload$ NORMAL'
+  - '/root/\.ssh NORMAL'
+  - '/root/\.(bashrc|bash_profile|bash_logout|profile|my\.cnf)$ NORMAL'
+  - '/var/lib/rancher/k3s/server/manifests CONTENT'
+  - '/var/lib/rancher/k3s/agent/pod-manifests CONTENT'
+
 # CIS: journald and rsyslog not active together (2026-11-22). true = rsyslog
 # stopped, disabled and masked, journald stops forwarding to syslog; logs are
 # only in the journal (fail2ban, Loki/Alloy and Monit already read it, nothing

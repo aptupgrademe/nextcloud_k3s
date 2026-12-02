@@ -2436,6 +2436,20 @@ Both verified 2026-09-14.</p>
   </tr>
 </table>
 
+<h3>Security changes of 2026-12-02: second review and inside checks</h3>
+<p>
+  From the second review of the fixes and the inside checks on the test server. Same procedure as above: test server
+  first, one host at a time, then <code>--tags common_rkhunter,common_aide_refresh</code>.
+</p>
+<table>
+  <tr><th>Change (switch)</th><th>How to check</th><th>Back</th></tr>
+  <tr>
+    <td><strong>AIDE checks the content of root-run configuration</strong> (<code>aide_content_rules</code>, common_cis_hardening). The distribution file checked most of <code>/etc</code> and root's dot files for permissions only and had no rule for the K3s manifest directories: a changed sshd drop-in, Monit check or fail2ban action appeared in no report. Now hashed: <code>/etc/ssh</code>, Monit, fail2ban, MariaDB, Valkey, Grafana, Prometheus, Loki, Alloy, nftables, <code>/etc/rancher</code>, <code>/root/.ssh</code>, root's shell profiles and the K3s manifests.</td>
+    <td><code>aide --path-check=f:/etc/ssh/sshd_config.d/00-hardening.conf</code> shows a rule with <code>sha512</code>; read the reports in <code>/var/lib/aide/reports/</code> for three nights on the test server</td>
+    <td>Remove the line from <code>aide_content_rules</code> (or set the list empty), role run, then <code>common_aide_refresh</code></td>
+  </tr>
+</table><!-- sec-2026-12-02 -->
+
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
 <p>
   <code>collabora.&lt;domain&gt;</code> has to be reachable from the internet: when a document is opened, the user's
