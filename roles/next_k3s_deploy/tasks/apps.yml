@@ -127,3 +127,14 @@
     - nextcloud_apps_manage | bool
     - nextcloud_apps_update | bool
     - nc_app_update is changed
+
+# previews.yml, notify_push.yml and next_config follow and use
+# "exec deployment/nextcloud": without this wait they could land in the old
+# pod during its last seconds (review K2 - this restart was the one rollout
+# 500f040 had not covered).
+- name: Apps | Old pod gone after the restart
+  ansible.builtin.include_tasks: wait_old_pods_gone.yml
+  when:
+    - nextcloud_apps_manage | bool
+    - nextcloud_apps_update | bool
+    - nc_app_update is changed
