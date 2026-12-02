@@ -228,11 +228,13 @@ data:
     ; add a stack trace to fatal error messages.
     fatal_error_backtraces = Off
 
-    ; No per-directory .user.ini: PHP-FPM read it from the web root, where
-    ; www-data can write (config/, custom_apps/, and all of it without
-    ; nextcloud_code_readonly). An auto_prepend_file= there ran on every
-    ; request, and Nextcloud's integrity check skips .user.ini (review F5,
-    ; 2026-12-01). The values in Nextcloud's own .user.ini come from the
+    ; No per-directory .user.ini: PHP-FPM reads it in the directory of the
+    ; executed script and upwards to the web root. nginx only runs the entry
+    ; points in the web root, so the one file that counted is
+    ; /var/www/html/.user.ini - writable for www-data as long as
+    ; nextcloud_code_readonly is off. An auto_prepend_file= there ran on
+    ; every request, and Nextcloud's integrity check skips .user.ini (review
+    ; F5, 2026-12-01). The values in Nextcloud's own .user.ini come from the
     ; image's conf.d (PHP_MEMORY_LIMIT, PHP_UPLOAD_LIMIT).
     user_ini.filename =
 
