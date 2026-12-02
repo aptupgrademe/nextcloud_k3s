@@ -375,6 +375,17 @@
              {{ ((nc_entry_ours | difference(nc_entry_upstream) | list) or 'none') if (nc_entry_upstream | select | list) else 'manual not readable' }}"
           - "Anything but none: update the rewrite in nginx-cm.yml.j2 (docs: Security, PHP entry points)."
 
+    # occ upgrade writes the new version into config.php: record the state of
+    # config/ for the nightly tripwire (next_config, integrity.yml), or the
+    # update itself would be mailed as a change. Skipped on hosts that do not
+    # have the script yet.
+    - name: Update | Record the state of config/ as the tripwire baseline
+      ansible.builtin.command: /usr/local/sbin/nextcloud-integrity-check --accept-config
+      args:
+        removes: /usr/local/sbin/nextcloud-integrity-check
+      register: nc_config_baseline
+      changed_when: "'baseline updated' in nc_config_baseline.stdout | default('')"
+
     # -------------------------------------------------------------------------
     # Final status output
     # -------------------------------------------------------------------------

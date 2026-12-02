@@ -2504,6 +2504,11 @@ Both verified 2026-09-14.</p>
     <td><code>/usr/local/sbin/nextcloud-integrity-check; ls /var/lib/nextcloud-integrity/</code> → <code>image.apps</code>, no mail. Then as www-data in the pod <code>touch /var/www/html/x.php</code> (code writable) and run again → mail with <code>*deleting x.php</code>; remove the file. After an app-store update of an app shipped with the image: one mail, then add the path to <code>nextcloud_code_compare_exclude</code> until the next image</td>
     <td>Remove the block from the script template (role run); state in <code>/var/lib/nextcloud-integrity/</code> can be deleted</td>
   </tr>
+  <tr>
+    <td><strong>Tripwire for <code>config/</code></strong> (<code>nextcloud-integrity-check</code>, next_config, update playbook). Nextcloud runs <code>config.php</code> and every <code>config/*.config.php</code> on each request, and the directory stays writable for www-data even with read-only code. The nightly script compares name, type, mode, owner and SHA-256 of everything in <code>config/</code> with the state the last Ansible run recorded (<code>--accept-config</code>, last task of next_config and of the update playbook) and mails a difference once per state. A setting changed in the admin interface also changes <code>config.php</code> and gives one mail.</td>
+    <td><code>cat /var/lib/nextcloud-integrity/config.baseline</code> lists the files; as www-data in the pod <code>touch /var/www/html/config/zz.config.php</code>, run <code>/usr/local/sbin/nextcloud-integrity-check</code> → mail naming the file; remove it, run again → no mail. A second playbook run shows <code>changed=0</code> for the baseline task</td>
+    <td>Accept a state by hand: <code>nextcloud-integrity-check --accept-config</code>. Off: remove the block from the script template and the two tasks</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>

@@ -2527,6 +2527,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>/usr/local/sbin/nextcloud-integrity-check; ls /var/lib/nextcloud-integrity/</code> → <code>image.apps</code>, keine Mail. Dann als www-data im Pod <code>touch /var/www/html/x.php</code> (Code schreibbar) und erneut starten → Mail mit <code>*deleting x.php</code>; Datei wieder löschen. Nach einem App-Store-Update einer mit dem Image gelieferten App: eine Mail, danach den Pfad bis zum nächsten Image in <code>nextcloud_code_compare_exclude</code> eintragen</td>
     <td>Block aus der Skript-Vorlage nehmen (Rollenlauf); der Zustand unter <code>/var/lib/nextcloud-integrity/</code> kann gelöscht werden</td>
   </tr>
+  <tr>
+    <td><strong>Stolperdraht für <code>config/</code></strong> (<code>nextcloud-integrity-check</code>, next_config, Update-Playbook). Nextcloud führt <code>config.php</code> und jede <code>config/*.config.php</code> bei jedem Request aus, und das Verzeichnis bleibt auch bei read-only Code für www-data schreibbar. Das Nacht-Skript vergleicht Name, Typ, Rechte, Besitzer und SHA-256 von allem in <code>config/</code> mit dem Stand, den der letzte Ansible-Lauf festgehalten hat (<code>--accept-config</code>, letzter Task von next_config und des Update-Playbooks), und mailt eine Abweichung einmal je Zustand. Auch eine in der Admin-Oberfläche geänderte Einstellung ändert <code>config.php</code> und ergibt eine Mail.</td>
+    <td><code>cat /var/lib/nextcloud-integrity/config.baseline</code> listet die Dateien; als www-data im Pod <code>touch /var/www/html/config/zz.config.php</code>, <code>/usr/local/sbin/nextcloud-integrity-check</code> starten → Mail mit dem Dateinamen; Datei löschen, erneut starten → keine Mail. Ein zweiter Playbook-Lauf zeigt für den Baseline-Task <code>changed=0</code></td>
+    <td>Einen Zustand von Hand übernehmen: <code>nextcloud-integrity-check --accept-config</code>. Aus: Block aus der Skript-Vorlage und die zwei Tasks nehmen</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

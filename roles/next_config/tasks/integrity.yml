@@ -25,3 +25,21 @@
     minute: "{{ nextcloud_integrity_minute }}"
     job: /usr/local/sbin/nextcloud-integrity-check
     user: root
+
+# The nightly script compares config/ (names, modes, owners, SHA-256) with the
+# state recorded here (review F6 part 2). Last task of next_config, after
+# every occ call that writes config.php; also tagged next_k3s_deploy, whose
+# tasks write config.php too (DB and Redis password sync) and which is often
+# run alone. Prints what it accepts: a line here that this run does not
+# explain was a change made since the last run. changed=0 when nothing differs.
+- name: Integrity | Record the state of config/ as the baseline of the nightly tripwire
+  ansible.builtin.command: /usr/local/sbin/nextcloud-integrity-check --accept-config
+  register: nc_config_baseline
+  changed_when: "'baseline updated' in nc_config_baseline.stdout"
+  tags: [next_k3s_deploy]
+
+- name: Integrity | What changed in config/ since the last baseline
+  ansible.builtin.debug:
+    msg: "{{ nc_config_baseline.stdout_lines }}"
+  when: nc_config_baseline is changed
+  tags: [next_k3s_deploy]

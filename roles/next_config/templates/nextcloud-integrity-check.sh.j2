@@ -20,6 +20,51 @@ SKIP=" {{ nextcloud_integrity_skip_apps | join(' ') }} "
 STATE_DIR=/var/lib/nextcloud-integrity
 mkdir -p -m 700 "$STATE_DIR"
 
+# mail_once <name> <subject>: stdin is the finding. Mails it when it differs
+# from what was mailed last for <name>, and remembers it. A difference that
+# stays (an app updated from the app store, a changed setting) mails once,
+# not every night; a finding that disappears is forgotten, so it mails again
+# if it comes back.
+mail_once() {
+    local f="$STATE_DIR/$1.mailed" new
+    new=$(cat)
+    if [ -z "$new" ]; then rm -f "$f"; return 0; fi
+    if [ -f "$f" ] && [ "$(cat "$f")" = "$new" ]; then return 0; fi
+    printf '%s\n' "$new" | head -n 400 | /usr/bin/mail -s "$2" "$MAILTO" && printf '%s\n' "$new" > "$f"
+    chmod 600 "$f" 2>/dev/null
+}
+
+# -----------------------------------------------------------------------------
+# config/ tripwire (since 2026-12-02, review F6 part 2). Nextcloud loads
+# config.php and every config/*.config.php on each request - also in the init
+# container and the maintenance Job, which have the code writable. The
+# directory stays writable for www-data even with read-only code, so a file
+# dropped there (or PHP appended to config.php) is a lasting back door.
+# The state = name, type, mode, owner and SHA-256 of everything in config/,
+# read on the host as root. Ansible records it at the end of a run
+# ("--accept-config", next_config and the update playbook); the nightly run
+# mails what differs from that, once per state. No file contents are stored
+# or mailed, and the mail shortens the hashes.
+# -----------------------------------------------------------------------------
+CFG_DIR="{{ nextcloud_k3s_www_dir }}/config"
+config_state() {
+    ( cd "$CFG_DIR" 2>/dev/null || exit 1
+      find . -mindepth 1 \( -type f -o -type l -o -type d \) -printf '%y %m %U:%G %p\n' | sort -k4
+      find . -type f -exec sha256sum {} + | sort -k2 )
+}
+if [ "${1:-}" = "--accept-config" ]; then
+    new=$(config_state) || { echo "cannot read $CFG_DIR"; exit 1; }
+    if [ -f "$STATE_DIR/config.baseline" ] && [ "$(cat "$STATE_DIR/config.baseline")" = "$new" ]; then
+        echo "baseline unchanged"; exit 0
+    fi
+    [ -f "$STATE_DIR/config.baseline" ] && diff "$STATE_DIR/config.baseline" <(printf '%s\n' "$new") \
+        | grep '^[<>]' | sed -E 's/^([<>]) ([0-9a-f]{12})[0-9a-f]{52} /\1 sha256:\2.. /'
+    printf '%s\n' "$new" > "$STATE_DIR/config.baseline"
+    chmod 600 "$STATE_DIR/config.baseline"
+    rm -f "$STATE_DIR/config.mailed"
+    echo "baseline updated"; exit 0
+fi
+
 # The newest pod that runs and is not being deleted. "exec deployment/nextcloud"
 # picks any pod of the Deployment - during a rollout that can be the old one
 # in its last 30 seconds (review K2).
@@ -38,20 +83,6 @@ fi
 occ() {
     k3s kubectl exec "$POD" --namespace nextcloud --container nextcloud-fpm -- \
         runuser -u www-data -- php /var/www/html/occ "$@" 2>&1
-}
-
-# mail_once <name> <subject>: stdin is the finding. Mails it when it differs
-# from what was mailed last for <name>, and remembers it. A difference that
-# stays (an app updated from the app store, a changed setting) mails once,
-# not every night; a finding that disappears is forgotten, so it mails again
-# if it comes back.
-mail_once() {
-    local f="$STATE_DIR/$1.mailed" new
-    new=$(cat)
-    if [ -z "$new" ]; then rm -f "$f"; return 0; fi
-    if [ -f "$f" ] && [ "$(cat "$f")" = "$new" ]; then return 0; fi
-    printf '%s\n' "$new" | head -n 400 | /usr/bin/mail -s "$2" "$MAILTO" && printf '%s\n' "$new" > "$f"
-    chmod 600 "$f" 2>/dev/null
 }
 
 report=""
@@ -140,6 +171,30 @@ if [ -n "$img_apps" ]; then
             | /usr/bin/mail -s "[${HOST}] Nextcloud: apps outside the image changed" "$MAILTO"
     fi
     printf '%s\n' "$img_apps" > "$STATE_DIR/image.apps"
+fi
+
+# config/ against the baseline Ansible recorded (see the top of the script).
+cfg_now=$(config_state) || cfg_now="cannot read $CFG_DIR"
+if [ ! -f "$STATE_DIR/config.baseline" ]; then
+    printf '%s\n' "$cfg_now" > "$STATE_DIR/config.baseline"
+    chmod 600 "$STATE_DIR/config.baseline"
+else
+    cfg_diff=$(diff "$STATE_DIR/config.baseline" <(printf '%s\n' "$cfg_now") | grep '^[<>]' \
+        | sed -E 's/^([<>]) ([0-9a-f]{12})[0-9a-f]{52} /\1 sha256:\2.. /')
+    {
+        if [ -n "$cfg_diff" ]; then
+            echo "Nextcloud's config directory on ${HOST} differs from the state the last Ansible run recorded."
+            echo "'<' = recorded then, '>' = now. Lines with 'sha256:' mean the content changed,"
+            echo "the other lines are type, mode, owner and name."
+            echo "Harmless: a setting changed in the admin interface or with occ (config.php)."
+            echo "Not harmless: a new *.config.php, or a config.php nobody changed - Nextcloud runs"
+            echo "every file there as PHP on each request. Look at ${CFG_DIR}."
+            echo "To accept the current state: /usr/local/sbin/nextcloud-integrity-check --accept-config"
+            echo "This mail comes once per state, not every night."
+            echo
+            printf '%s\n' "$cfg_diff"
+        fi
+    } | mail_once config "[${HOST}] Nextcloud config directory changed"
 fi
 
 # The run itself worked (a finding is not a failed run): heartbeat.
