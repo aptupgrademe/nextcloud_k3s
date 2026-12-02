@@ -110,14 +110,22 @@
 # loop over the RESULTS of the read task: each item carries the original
 # wanted value as item.item (the loop item of the read task) plus what
 # occ returned (item.stdout, item.rc). rc != 0 means "not set at all".
-# argv instead of a command string: values go to occ verbatim, a quote or
-# space in the password cannot break the command line.
+# The value goes to the pod over stdin, not as an argument of kubectl exec:
+# the API server writes the exec command line into its audit log (request
+# URI), and since 2026-12-01 that log is shipped to Loki and kept 14 days -
+# with "--value=<SMTP password>" in it (review N8). Inside the pod occ still
+# gets it as --value (visible in the host's ps for that moment, like in the
+# Redis password sync of next_k3s_deploy). read -r with an empty IFS keeps
+# backslashes and spaces; $0 is the key, "$@" an optional --type.
 - name: Config | Set mail settings that differ
   ansible.builtin.command:
     argv: >-
-      {{ occ_exec.split() + ['runuser', '-u', 'www-data', '--', 'php', '/var/www/html/occ',
-         'config:system:set', item.item.key, '--value=' ~ item.item.value]
+      {{ ['k3s', 'kubectl', 'exec', '-i', 'deployment/nextcloud', '--namespace', 'nextcloud',
+          '--container', 'nextcloud-fpm', '--', 'runuser', '-u', 'www-data', '--', 'sh', '-c',
+          'IFS= read -r v; exec php /var/www/html/occ config:system:set "$0" --value="$v" "$@"',
+          item.item.key]
          + (['--type=' ~ item.item.type] if item.item.type is defined else []) }}
+    stdin: "{{ item.item.value | string }}"
   loop: "{{ nc_mail_current.results }}"
   loop_control:
     label: "{{ item.item.key }}"
