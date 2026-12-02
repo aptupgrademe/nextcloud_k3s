@@ -2476,6 +2476,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>mariadb -e "SELECT Db,User FROM mysql.db WHERE User=''"</code> liefert nichts; Nextcloud läuft weiter (<code>occ status</code>)</td>
     <td>Nicht vorgesehen; die Zeilen kommen nur mit <code>mariadb-install-db</code> zurück</td>
   </tr>
+  <tr>
+    <td><strong>ICMP-Redirects auch auf der Uplink-Schnittstelle aus</strong> (common_sysctl, <code>98-cis-hardening.conf</code>). <code>default</code> wirkt nur auf später angelegte Schnittstellen; der Uplink behielt <code>send_redirects=1</code>, <code>secure_redirects=1</code> und bei IPv6 <code>accept_redirects=1</code>, der Host nahm also ICMPv6-Redirects aus seinem Segment an.</td>
+    <td><code>sysctl net.ipv6.conf.&lt;Uplink&gt;.accept_redirects net.ipv4.conf.&lt;Uplink&gt;.send_redirects</code> → 0, auch nach einem Neustart</td>
+    <td>Die vier Zeilen aus dem Template nehmen, Rollenlauf, danach die Werte von Hand setzen oder neu starten</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

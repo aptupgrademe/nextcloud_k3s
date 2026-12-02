@@ -25,6 +25,16 @@ net.ipv4.conf.all.send_redirects = 0
 net.ipv4.conf.default.send_redirects = 0
 net.ipv6.conf.all.accept_redirects = 0
 net.ipv6.conf.default.accept_redirects = 0
+# "default" only reaches interfaces created afterwards, and the uplink exists
+# before this file is read: it kept send_redirects=1, secure_redirects=1 and,
+# for IPv6, accept_redirects=1 (found 2026-12-01 on the test host, inside
+# check I3). For IPv6 only the interface value counts, so the host accepted
+# ICMPv6 redirects from its segment. Same interface as log_martians below.
+{% set sysctl_uplink = sysctl_default_route.stdout | default('') | regex_search('dev ([^ ]+)', '\\1') | default(['eth0'], true) | first %}
+net.ipv4.conf.{{ sysctl_uplink }}.accept_redirects = 0
+net.ipv4.conf.{{ sysctl_uplink }}.secure_redirects = 0
+net.ipv4.conf.{{ sysctl_uplink }}.send_redirects = 0
+net.ipv6.conf.{{ sysctl_uplink }}.accept_redirects = 0
 
 # --- Source-routed packets: refuse them ---
 # Source routing lets the sender dictate the path back to itself - a classic
