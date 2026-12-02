@@ -180,7 +180,10 @@ table inet filter {
     # address. MariaDB binds to 0.0.0.0, so without "ip daddr" a pod in any
     # namespace reached it through the cni0 bridge address and the
     # no-host-db NetworkPolicy (which excepts only that /32) never saw it
-    # (found 2026-12-01, review F4).
+    # (found 2026-12-01, review F4). Pods only: a process in the host network
+    # (ingress controller) connects over lo and never passes this chain.
+    # The Endpoints, the NetworkPolicy and the Valkey bind use nextcloud_ipv4;
+    # the role asserts that it equals server_ipv4.
     ip saddr {{ k3s_pod_cidr }} ip daddr {{ server_ipv4 }} tcp dport 3306 accept
     ip saddr {{ k3s_pod_cidr }} ip daddr {{ server_ipv4 }} tcp dport 6379 accept
 

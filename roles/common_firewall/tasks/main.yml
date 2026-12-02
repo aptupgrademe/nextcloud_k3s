@@ -204,6 +204,19 @@
     - fw_lo_guard_enabled | bool
     - fw_lo_guard_missing | length > 0
 
+# The rules for MariaDB/Valkey accept pod traffic only to server_ipv4, while
+# the pods connect to nextcloud_ipv4 (Endpoints, NetworkPolicy, Valkey bind).
+# The example host_vars set one from the other; if they ever differ, Nextcloud
+# loses its database with the next reload (second review 2026-12-02).
+- name: Firewall | The pods' database address is the address the firewall opens
+  ansible.builtin.assert:
+    that: nextcloud_ipv4 == server_ipv4
+    fail_msg: >-
+      nextcloud_ipv4 and server_ipv4 differ on this host. fw.nft.j2 opens 3306/6379 for the
+      pod network only on server_ipv4 - set them equal or extend the rule first.
+    quiet: true
+  when: nextcloud_ipv4 is defined
+
 # -----------------------------------------------------------------------------
 # Deploy ruleset to the file the nftables systemd service actually reads.
 # AlmaLinux 9: ExecStart=/sbin/nft -f /etc/sysconfig/nftables.conf
