@@ -139,6 +139,50 @@
   check_mode: false   # read-only query, also runs in --check
   failed_when: false
 
+# The protections of the security reviews, each checked for being ACTIVE on
+# the host - "configured" is not enough: the loopback guard is silently left
+# out while a monitoring user is missing (first run), a Helm upgrade can
+# bring the chart's own RBAC back, and nobody noticed such a relapse
+# (reviews F8 and K9, 2026-12-01). Same shape as the fail2ban effect test:
+# one line "FAIL ..." per finding, the last line is "RESULT <count>". Each
+# part only runs while its switch is on. All read-only; "kubectl auth can-i"
+# asks the API what the ServiceAccount would be allowed to do.
+- name: Verify | Security – protections from the reviews active?
+  ansible.builtin.shell: |
+    set -o pipefail
+    n=0
+    fail() { echo "FAIL $*"; n=$((n+1)); }
+    {% if fw_lo_guard_enabled | default(true) | bool %}
+    [ "$(nft list chain inet filter output 2>/dev/null | grep -cE 'LO-GUARD|oif "lo" .*skuid != .*reject')" -ge 2 ] \
+      || fail "loopback guard not loaded (log and reject rule missing in the nft output chain)"
+    {% endif %}
+    {% if not (grafana_ingress_enabled | default(true) | bool) %}
+    ss -Hltn 'sport = :3000' | grep -v '127\.0\.0\.1:3000' | grep -q . \
+      && fail "Grafana listens beyond 127.0.0.1"
+    {% endif %}
+    {% if monit_httpd_socket | default('') | length > 0 %}
+    [ -S "{{ monit_httpd_socket }}" ] || fail "Monit socket {{ monit_httpd_socket }} missing"
+    ss -Hltn 'sport = :2812' | grep -q . && fail "Monit listens on TCP 2812"
+    {% endif %}
+    for p in default-deny-all nextcloud-netpol collabora-netpol; do
+      k3s kubectl get networkpolicy -n nextcloud "$p" -o name >/dev/null 2>&1 || fail "NetworkPolicy $p missing"
+    done
+    {% if ingress_rbac_restricted | default(false) | bool %}
+    sa=system:serviceaccount:ingress-nginx:ingress-nginx-restricted
+    [ "$(k3s kubectl auth can-i list secrets -n kube-system --as=$sa 2>/dev/null)" = no ] \
+      || fail "ingress controller may list Secrets in kube-system"
+    [ "$(k3s kubectl auth can-i delete services -n kube-system --as=$sa 2>/dev/null)" = no ] \
+      || fail "ingress controller may delete Services"
+    {% endif %}
+    code=$(curl -sk --max-time {{ verify_http_timeout }} --resolve "{{ nextcloud_hostname }}:443:127.0.0.1" \
+      -o /dev/null -w "%{http_code}" "https://{{ nextcloud_hostname }}/apps/dav/appinfo/v1/webdav.php" 2>/dev/null)
+    [ "$code" = 404 ] || fail "a .php path that is no entry point answered $code instead of 404"
+    echo "RESULT $n"
+  register: _v_protections
+  changed_when: false
+  check_mode: false   # read-only query, also runs in --check
+  failed_when: false
+
 
 # =============================================================================
 # BLOCK 5 – NEXTCLOUD-SPEZIFISCH (remote: occ via kubectl exec)

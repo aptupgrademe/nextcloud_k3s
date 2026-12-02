@@ -51,6 +51,7 @@
     _r_env:            "{{ _v_env.stdout | default('200') | trim | int in [400, 401, 403, 404, 444] }}"
     _r_config:         "{{ _v_config.stdout | default('200') | trim | int in [400, 401, 403, 404, 444] }}"
     _r_data:           "{{ _v_data.stdout | default('200') | trim | int in [400, 401, 403, 404, 444] }}"
+    _r_protections:    "{{ (_v_protections.stdout_lines | default([]) | last | default('')) == 'RESULT 0' }}"
     # Nextcloud
     _r_occ:            "{{ (_v_occ_status.stdout | default('{}', true) | from_json).installed | default(false) | bool }}"
     _r_bg_mode:        "{{ (_v_bg_mode.stdout | default('') | trim) == 'cron' }}"
@@ -85,11 +86,11 @@
          _r_nc_pods, _r_collabora, _r_ingress, _r_certmgr, _r_noerror,
          _r_https, _r_tls, _r_hsts, _r_server, _r_login, _r_collabora_disco,
          _r_installed, _r_maintenance,
-         _r_env, _r_config, _r_data,
+         _r_env, _r_config, _r_data, _r_protections,
          _r_occ, _r_bg_mode, _r_redis, _r_mariadb_pod, _r_bbr, _r_richdocuments]
         | select | list | length
       }}
-    _total_count: 37
+    _total_count: 38
 
 
 # =============================================================================
@@ -142,6 +143,7 @@
         {{ _ok if _r_env | bool else _fail }}  /.env                        HTTP {{ _v_env.stdout | default('?') | trim }}{{ '' if _r_env | bool else _r ~ '  ← must be blocked!' ~ _z }}
         {{ _ok if _r_config | bool else _fail }}  /config/config.php           HTTP {{ _v_config.stdout | default('?') | trim }}{{ '' if _r_config | bool else _r ~ '  ← must be blocked!' ~ _z }}
         {{ _ok if _r_data | bool else _fail }}  /data/                       HTTP {{ _v_data.stdout | default('?') | trim }}{{ '' if _r_data | bool else _r ~ '  ← must be blocked!' ~ _z }}
+        {{ _ok if _r_protections | bool else _fail }}  review protections active    {{ 'loopback guard, policies, RBAC, sockets ok' if _r_protections | bool else _r ~ (_v_protections.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') | default('no result', true)) ~ _z }}
 
       {{ _h }}── Nextcloud / Performance ──────────────────────────────────{{ _z }}
         {{ _ok if _r_occ | bool else _fail }}  OCC status                   {{ 'ok' if _r_occ | bool else _r ~ 'ERROR – occ reports not installed!' ~ _z }}
@@ -185,7 +187,7 @@
           ['HSTS header', _r_hsts], ['Server header', _r_server], ['/login reachable', _r_login],
           ['Collabora discovery.xml', _r_collabora_disco],
           ['Nextcloud installed', _r_installed], ['Maintenance mode off', _r_maintenance],
-          ['/.env blocked', _r_env], ['/config/config.php blocked', _r_config], ['/data/ blocked', _r_data],
+          ['/.env blocked', _r_env], ['/config/config.php blocked', _r_config], ['/data/ blocked', _r_data], ['review protections active', _r_protections],
           ['OCC status', _r_occ], ['background job mode', _r_bg_mode],
           ['Redis pod->host', _r_redis], ['MariaDB pod->host', _r_mariadb_pod], ['TCP BBR', _r_bbr],
           ['richdocuments WOPI URL', _r_richdocuments]

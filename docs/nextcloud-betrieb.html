@@ -791,7 +791,7 @@ kubectl delete namespace nptest</code></pre>
   <tr><td><code>common_selinux</code></td><td>SELinux enforcing, <code>container_file_t</code> für HostPath-Verzeichnisse</td></tr>
   <tr><td><code>next_k3s_deploy</code></td><td>K8s-Manifeste: Namespace, Secrets, ConfigMaps, Deployments, Ingress, CronJob, NetworkPolicy</td></tr>
   <tr><td><code>next_config</code></td><td>Post-Deploy via <code>kubectl exec occ</code>: trusted_domains, Apps, WOPI-Config</td></tr>
-  <tr><td><code>nextcloud_verify</code></td><td>Smoke-Tests am Ende des Laufs (37 Prüfungen, Bericht + Mail); nutzt die gemeinsamen Prüfungen aus <code>common_verify</code></td></tr>
+  <tr><td><code>nextcloud_verify</code></td><td>Smoke-Tests am Ende des Laufs (38 Prüfungen, Bericht + Mail); nutzt die gemeinsamen Prüfungen aus <code>common_verify</code></td></tr>
 </table>
 
 <h3>Ansible-Rollen rund um den Lauf (gemeinsam)</h3>
@@ -1052,7 +1052,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
 <div class="callout callout-success">
   <strong>Deployment-Verification (nextcloud_verify)</strong>
   Am Ende von <code>nextcloud-k3s.yml</code> führt die Rolle <code>nextcloud_verify</code>
-  automatisch 37 Smoke-Tests durch: Dienste, K8s-Pods, HTTPS-Erreichbarkeit, Security-Header,
+  automatisch 38 Smoke-Tests durch: Dienste, K8s-Pods, HTTPS-Erreichbarkeit, Security-Header,
   Nextcloud-Status. Nur kritische Fehlschläge (Firewall, K3s, Pods, HTTPS/TLS …) brechen das Play ab, die übrigen stehen im Bericht und in der Mail. Danach prüft <code>common_version_active</code> (seit 19.10.2026), ob jede Version aus <code>versions.yml</code> wirklich läuft: Kubelet, installierte Charts, Images der laufenden Container, Prometheus und Exporter, ausstehender Reboot, Dienste mit altem Code. Es meldet nur, was noch nicht aktiv ist, und bricht nicht ab.
 </div>
 
