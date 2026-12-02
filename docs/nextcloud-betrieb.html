@@ -2511,6 +2511,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>grep -n 'pods/exec' -B3 /etc/rancher/k3s/audit-policy.yaml</code>: Die Regel steht vor der Regel für <code>system:serviceaccounts</code>. Als nobody: <code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 2 127.0.0.1:9090</code> → die Regel löst innerhalb von 15 Minuten aus (Mail)</td>
     <td>Alte Reihenfolge der Policy aus der Git-Historie (K3s startet neu); Regel aus <code>gf_loki_alerts.py.j2</code> nehmen</td>
   </tr>
+  <tr>
+    <td><strong>Signaturschlüssel der Repositories als gepinnte lokale Dateien</strong> (MariaDB, Grafana, Rancher k3s-selinux; next_packages, common_grafana, common_k3s, <code>os.yml</code>). In den Repo-Dateien stand <code>gpgkey=https://…</code>; dnf mit <code>-y</code> (dnf-automatic, <code>update-vendor-repos</code>) importierte von dort ungefragt jeden neuen Schlüssel. Jetzt wird der Schlüssel einmal geladen, gegen eine SHA-256 aus diesem Repo geprüft und als <code>file:///etc/pki/rpm-gpg/…</code> eingetragen. Wechselt ein Anbieter seinen Schlüssel, bleiben Updates aus diesem Repo mit einem Signaturfehler stehen (Mail von dnf-automatic), bis der neue Schlüssel hier gepinnt ist.</td>
+    <td><code>grep -h gpgkey /etc/yum.repos.d/{mariadb,grafana,rancher-k3s-common}.repo</code> zeigt nur <code>file://</code>; <code>dnf -q makecache --repo grafana</code> ohne Fehler; der nächste Lauf von <code>update-vendor-repos</code> ist sauber</td>
+    <td>Die URL wieder in die Repo-Definition eintragen (Git-Historie)</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

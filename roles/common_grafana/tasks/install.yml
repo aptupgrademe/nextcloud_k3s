@@ -20,6 +20,22 @@
 #                seconds apart. Needed because "systemctl start" returns
 #                before Grafana is ready to serve requests.
 
+# The signing key as a local file with a pinned SHA-256 instead of
+# gpgkey=https://... (since 2026-12-02, review F12): with the URL, dnf -y
+# imported whatever key the server offered as soon as a package or the
+# repository metadata was signed with it. Key of 2026-12-02: Grafana Labs,
+# fingerprint B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545 (valid until
+# 2027-08-22). When Grafana rotates it, updates from this repo stop with a
+# signature error until the new key is pinned here.
+- name: Grafana | Signing key as a local file (pinned SHA-256)
+  ansible.builtin.get_url:
+    url: https://rpm.grafana.com/gpg.key
+    dest: /etc/pki/rpm-gpg/RPM-GPG-KEY-grafana
+    checksum: "sha256:3d4029689bc7e4444ec00abafa07f21e9c812b41f1123ab5bbe6f8c3e3f7ff8c"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Grafana | Add official Grafana repository
   ansible.builtin.copy:
     dest: /etc/yum.repos.d/grafana.repo
@@ -33,7 +49,7 @@
       repo_gpgcheck=1
       enabled=1
       gpgcheck=1
-      gpgkey=https://rpm.grafana.com/gpg.key
+      gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-grafana
       sslverify=1
       sslcacert=/etc/pki/tls/certs/ca-bundle.crt
       exclude=*beta*

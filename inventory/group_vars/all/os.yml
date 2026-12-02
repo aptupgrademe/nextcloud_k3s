@@ -52,6 +52,14 @@ k3s_selinux_repo_baseurl: >-
   {{ 'https://rpm-testing.rancher.io/k3s/testing/common/centos/'
      if os_is_el10 | bool else 'https://rpm.rancher.io/k3s/stable/common/centos/' }}{{ os_el_major }}/noarch
 k3s_selinux_repo_gpgkey: "{{ 'https://rpm-testing.rancher.io/public.key' if os_is_el10 | bool else 'https://rpm.rancher.io/public.key' }}"
+# The key is downloaded once, checked against this SHA-256 and kept as a local
+# file the repository points to (review F12). Files of 2026-12-02, both
+# "Rancher (CI)": stable C8CF F216 4551 26E9 B9C9 18BE 925E A29A E257 814A,
+# testing 75E0 BA1C D351 351D FCEF CA96 BE7A D0BA C850 F11B (expires 2028-06-24).
+k3s_selinux_repo_gpgkey_file: "/etc/pki/rpm-gpg/RPM-GPG-KEY-rancher-{{ 'testing' if os_is_el10 | bool else 'stable' }}"
+k3s_selinux_repo_gpgkey_sha256: >-
+  {{ '5e1f5f8473dc3d2e72ae8db608400f628c7790da4f4b31b2548efe792d281a69' if os_is_el10 | bool
+     else '7d2415f7fc532c365c8874bfad966566daaa0d04a9a5ba14d1db6080a9c12629' }}
 
 # --- dnf plugins (common_rkhunter) ---
 # Native dnf plugins live in the site-packages of the Python dnf runs on:

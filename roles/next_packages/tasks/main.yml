@@ -97,12 +97,29 @@
 # mirror as the packages; rpm_key now refuses it unless it is the MariaDB
 # Signing Key (2016) - fingerprint as published by MariaDB, checked against
 # the downloaded key on 2026-12-01.
+# Local key file (since 2026-12-02, review F12): the fingerprint only guarded
+# this first import. The repo file still named the URL, and dnf with -y
+# (dnf-automatic, update-vendor-repos, the Ansible module) imports whatever
+# key that URL serves as soon as a package is signed with it. The checked key
+# now lies in /etc/pki/rpm-gpg and the repo points to that file; a new
+# signing key has to come through this repo (checksum and fingerprint).
+- name: Packages | MariaDB Community GPG key as a local file (pinned SHA-256)
+  ansible.builtin.get_url:
+    url: https://mirror.mariadb.org/yum/RPM-GPG-KEY-MariaDB
+    dest: /etc/pki/rpm-gpg/RPM-GPG-KEY-MariaDB
+    checksum: "sha256:00adb387f4c12e8982cfc28165d225695621494354cd58108c6845063bfb74b5"   # file of 2026-12-02
+    owner: root
+    group: root
+    mode: "0644"
+  when: nextcloud_mariadb_community_repo | bool
+
 - name: Packages | Import MariaDB Community GPG key
   ansible.builtin.rpm_key:
     state: present
-    key: https://mirror.mariadb.org/yum/RPM-GPG-KEY-MariaDB
+    key: /etc/pki/rpm-gpg/RPM-GPG-KEY-MariaDB
     fingerprint: "177F 4010 FE56 CA33 3630 0305 F165 6F24 C74C D1D8"
   when: nextcloud_mariadb_community_repo | bool
+  ignore_errors: "{{ ansible_check_mode }}"   # --check downloads nothing, the file may not be there yet
 
 - name: Packages | Add the MariaDB Community repository ({{ nextcloud_mariadb_repo_version }})
   ansible.builtin.copy:
@@ -111,7 +128,7 @@
       [mariadb]
       name=MariaDB {{ nextcloud_mariadb_repo_version }} - AlmaLinux 9
       baseurl=https://mirror.mariadb.org/yum/{{ nextcloud_mariadb_repo_version }}/rhel/9/$basearch
-      gpgkey=https://mirror.mariadb.org/yum/RPM-GPG-KEY-MariaDB
+      gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-MariaDB
       gpgcheck=1
       enabled=1
     mode: "0644"

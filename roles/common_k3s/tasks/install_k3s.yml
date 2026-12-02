@@ -78,6 +78,18 @@
 # EL10: Rancher builds k3s-selinux for centos/10 only in its testing channel
 # so far (own host rpm-testing.rancher.io, own signing key) - repository id,
 # URL and key come from inventory/group_vars/all/os.yml (k3s_selinux_repo_*).
+# Signing key as a local file with a pinned SHA-256 (since 2026-12-02, review
+# F12; URL, checksum and file name per channel in os.yml) - the repository
+# no longer names a URL from which dnf -y would import any new key.
+- name: K3s | Rancher signing key as a local file (pinned SHA-256)
+  ansible.builtin.get_url:
+    url: "{{ k3s_selinux_repo_gpgkey }}"
+    dest: "{{ k3s_selinux_repo_gpgkey_file }}"
+    checksum: "sha256:{{ k3s_selinux_repo_gpgkey_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: K3s | Rancher repository for the k3s-selinux policy
   ansible.builtin.yum_repository:
     name: "{{ k3s_selinux_repo_id }}"
@@ -86,7 +98,7 @@
     baseurl: "{{ k3s_selinux_repo_baseurl }}"
     gpgcheck: true
     repo_gpgcheck: false
-    gpgkey: "{{ k3s_selinux_repo_gpgkey }}"
+    gpgkey: "file://{{ k3s_selinux_repo_gpgkey_file }}"
     enabled: true
 
 - name: K3s | Install the k3s-selinux policy

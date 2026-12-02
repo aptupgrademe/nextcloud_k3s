@@ -2488,6 +2488,11 @@ Both verified 2026-09-14.</p>
     <td><code>grep -n 'pods/exec' -B3 /etc/rancher/k3s/audit-policy.yaml</code>: the rule stands before the <code>system:serviceaccounts</code> rule. As nobody: <code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 2 127.0.0.1:9090</code> → the rule fires within 15 minutes (mail)</td>
     <td>Old order of the policy from git history (K3s restarts); remove the rule from <code>gf_loki_alerts.py.j2</code></td>
   </tr>
+  <tr>
+    <td><strong>Repository signing keys as pinned local files</strong> (MariaDB, Grafana, Rancher k3s-selinux; next_packages, common_grafana, common_k3s, <code>os.yml</code>). The repo files named <code>gpgkey=https://…</code>; dnf with <code>-y</code> (dnf-automatic, <code>update-vendor-repos</code>) imported any new key from there unasked. Now the key is downloaded once, checked against a SHA-256 in this repo and referenced as <code>file:///etc/pki/rpm-gpg/…</code>. When a vendor changes its key, updates from that repo stop with a signature error (dnf-automatic mail) until the new key is pinned here.</td>
+    <td><code>grep -h gpgkey /etc/yum.repos.d/{mariadb,grafana,rancher-k3s-common}.repo</code> shows only <code>file://</code>; <code>dnf -q makecache --repo grafana</code> without error; the next <code>update-vendor-repos</code> run is clean</td>
+    <td>Put the URL back into the repo definition (git history)</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>
