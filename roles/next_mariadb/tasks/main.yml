@@ -356,8 +356,10 @@
         -e "SHOW DATABASES LIKE '{{ nextcloud_db }}';" | grep -Fx "{{ nextcloud_db }}"
   # MYSQL_PWD instead of -p: on the command line the root password was in
   # /proc/<pid>/cmdline for every local process to read (review R13).
-  # rc != 0 means "database missing" OR "login failed" - after a password
-  # change in the vault the first-run branch below sets it again via socket.
+  # rc != 0 means "database missing" OR "login failed". After a change of the
+  # root password in the vault the task below sets it again; root has no
+  # unix_socket login here, the module then signs in with the old password
+  # from /root/.my.cnf (rewritten right after).
   environment:
     MYSQL_PWD: "{{ mysql_root_password }}"
   register: db_check
@@ -368,7 +370,8 @@
 
 
 # -----------------------------------------------------------------------------
-# Initial setup (only when database does not yet exist)
+# Root password and database (only when the check above failed), then
+# /root/.my.cnf and the Nextcloud user (on every play)
 # -----------------------------------------------------------------------------
 - name: MariaDB | Set root password (via unix socket)
   community.mysql.mysql_user:

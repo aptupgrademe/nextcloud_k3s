@@ -125,8 +125,16 @@
 # one and went down with the next root password change). PHP reads the
 # mounted Secret itself, so the password never appears on a command line.
 # Written like Nextcloud does (var_export, same mode, atomic rename).
-# Downtime: from the next_mariadb change until the restart below, i.e. about
-# the length of one rollout.
+# Downtime: from the user task in next_mariadb until the restart below - in a
+# full play that is every role in between plus two rollouts (several minutes),
+# with --tags next_mariadb,next_k3s_deploy two rollouts.
+# Guards (second review 2026-12-02, B3/B4):
+#   - config.php is read under a shared lock and must look complete, so a
+#     file Nextcloud is rewriting at that moment is never taken for empty and
+#     replaced by one that holds only the password.
+#   - A trial login with the new password comes before the write. After a
+#     vault change, a run with only --tags next_k3s_deploy stops here with a
+#     clear message instead of writing a password the database does not know.
 - name: Nextcloud | Newest pod (the old one may still be terminating)
   ansible.builtin.command: >-
     k3s kubectl get pod -n nextcloud -l app=nextcloud
@@ -145,10 +153,28 @@
     stdin: |
       <?php
       $f = '/var/www/html/config/config.php';
+      $h = fopen($f, 'r');
+      if ($h === false || !flock($h, LOCK_SH)) { fwrite(STDERR, "cannot lock config.php\n"); exit(1); }
       include $f;
+      flock($h, LOCK_UN);
+      if (!is_array($CONFIG ?? null) || empty($CONFIG['installed']) || empty($CONFIG['dbuser']) || empty($CONFIG['dbname'])) {
+        fwrite(STDERR, "config.php looks incomplete, nothing written\n"); exit(1);
+      }
       $p = rtrim((string) file_get_contents('/etc/secrets/mysql-password'), "\n");
       if ($p === '') { fwrite(STDERR, "empty mysql-password\n"); exit(1); }
       if (($CONFIG['dbpassword'] ?? null) === $p) { echo "unchanged\n"; exit(0); }
+      if (($CONFIG['dbtype'] ?? '') === 'mysql') {
+        $hp = explode(':', (string) ($CONFIG['dbhost'] ?? ''), 2);
+        $dsn = 'mysql:dbname=' . $CONFIG['dbname'];
+        if (isset($hp[1]) && !ctype_digit($hp[1])) { $dsn .= ';unix_socket=' . $hp[1]; }
+        else { $dsn .= ';host=' . $hp[0] . (isset($hp[1]) ? ';port=' . $hp[1] : ''); }
+        try { new PDO($dsn, $CONFIG['dbuser'], $p, [PDO::ATTR_TIMEOUT => 10]); }
+        catch (PDOException $e) {
+          fwrite(STDERR, "The database does not accept the new password (code " . $e->getCode() . "), config.php left as it is. "
+            . "Run next_mariadb in the same play: --tags next_mariadb,next_k3s_deploy\n");
+          exit(3);
+        }
+      }
       $CONFIG['dbpassword'] = $p;
       $t = $f . '.ansible-tmp';
       if (file_put_contents($t, "<?php\n\$CONFIG = " . var_export($CONFIG, true) . ";\n") === false) { exit(1); }

@@ -2564,7 +2564,13 @@ Both verified 2026-09-14.</p>
   playbook (<code>-l &lt;host&gt;</code>, check mode first). <code>next_mariadb</code> sets it in the database,
   <code>next_k3s_deploy</code> copies it into <code>config.php</code> and restarts Nextcloud (and notify_push).
   Until 2026-12-01 only the Secret changed: the database and <code>config.php</code> kept the old password.
-  Expect an outage of about one rollout.
+  Nextcloud is down from the moment <code>next_mariadb</code> changes the password until the second rollout is
+  through: several minutes in a full play, two rollouts with <code>--tags next_mariadb,next_k3s_deploy</code>. Always
+  run both roles in the same play: with only <code>next_k3s_deploy</code> the play stops before it writes
+  (the trial login with the new password fails), with only <code>next_mariadb</code> Nextcloud stays down until the
+  other role has run. Do not combine the rotation with a new Nextcloud image in the same run (the init container
+  would call <code>occ upgrade</code> with the old password). Before the first run of this version, check on every
+  host that vault and <code>config.php</code> agree, otherwise that run rotates unasked.
 </p>
 
 <h3>Login protection: SSH login alarm and two-factor sign-in</h3>

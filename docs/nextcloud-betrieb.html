@@ -2588,7 +2588,13 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   laufen lassen (<code>-l &lt;host&gt;</code>, zuerst im Check-Modus). <code>next_mariadb</code> setzt es in der
   Datenbank, <code>next_k3s_deploy</code> trägt es in <code>config.php</code> ein und startet Nextcloud (und
   notify_push) neu. Bis 2026-12-01 änderte sich nur das Secret: Datenbank und <code>config.php</code> behielten das
-  alte Passwort. Ausfall etwa für die Dauer eines Rollouts.
+  alte Passwort. Nextcloud steht von dem Moment, in dem <code>next_mariadb</code> das Passwort ändert, bis der zweite
+  Rollout durch ist: im vollen Playbook mehrere Minuten, mit <code>--tags next_mariadb,next_k3s_deploy</code> zwei
+  Rollouts. Immer beide Rollen im selben Lauf: Nur mit <code>next_k3s_deploy</code> bricht der Lauf vor dem Schreiben
+  ab (die Probeanmeldung mit dem neuen Passwort scheitert), nur mit <code>next_mariadb</code> steht Nextcloud, bis die
+  andere Rolle gelaufen ist. Den Wechsel nicht mit einem neuen Nextcloud-Image im selben Lauf verbinden (der
+  Init-Container riefe <code>occ upgrade</code> mit dem alten Passwort auf). Vor dem ersten Lauf dieser Version auf
+  jedem Host prüfen, dass Vault und <code>config.php</code> übereinstimmen, sonst rotiert dieser Lauf ungefragt.
 </p>
 
 <h3>Anmeldeschutz: SSH-Login-Alarm und Zwei-Faktor-Anmeldung</h3>
