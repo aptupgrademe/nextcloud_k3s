@@ -164,8 +164,9 @@
     [ -S "{{ monit_httpd_socket }}" ] || fail "Monit socket {{ monit_httpd_socket }} missing"
     ss -Hltn 'sport = :2812' | grep -q . && fail "Monit listens on TCP 2812"
     {% endif %}
-    for p in default-deny-all nextcloud-netpol collabora-netpol; do
-      k3s kubectl get networkpolicy -n nextcloud "$p" -o name >/dev/null 2>&1 || fail "NetworkPolicy $p missing"
+    # namespace/name - default-deny-all lives in "default" (k8s_default_ns_deny)
+    for p in {{ 'default/default-deny-all ' if (k8s_default_ns_deny | default(true) | bool) else '' }}nextcloud/nextcloud-netpol nextcloud/collabora-netpol; do
+      k3s kubectl get networkpolicy -n "${p%%/*}" "${p#*/}" -o name >/dev/null 2>&1 || fail "NetworkPolicy $p missing"
     done
     {% if ingress_rbac_restricted | default(false) | bool %}
     sa=system:serviceaccount:ingress-nginx:ingress-nginx-restricted
