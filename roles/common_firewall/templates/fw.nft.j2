@@ -121,6 +121,15 @@ table inet filter {
     # Loopback
     iif lo accept
 
+{% if fw_pod_net_iface_guard | bool %}
+    # A pod address as source is only genuine on the pod bridge. The accept
+    # rules for {{ k3s_pod_cidr }} below name no interface, and rp_filter is
+    # deliberately not set by us (common_sysctl): a neighbour in the same
+    # layer-2 segment could send packets with a pod source address (found
+    # 2026-12-01, review N5). Single node: nothing else carries pod traffic.
+    iifname != "{{ fw_pod_bridge }}" ip saddr {{ k3s_pod_cidr }} counter drop
+
+{% endif %}
     # Blocklist check - BEFORE "ct state established,related accept".
     # Until 2026-10-21 it came after it, so a ban only stopped NEW
     # connections: a scanner banned at 20:50:25 on 2026-10-20 kept sending
@@ -358,6 +367,15 @@ table inet filter {
     # cert-manager). Nothing in the cluster uses 169.254.0.0/16.
     ip saddr {{ k3s_pod_cidr }} ip daddr 169.254.0.0/16 counter drop
 
+{% if fw_pod_net_iface_guard | bool %}
+    # Same guard as in the input chain (review N5): pod sources only from the
+    # pod bridge, and nobody outside opens a connection to a pod through this
+    # host as a router. Replies to the pods are established and pass; host
+    # to pod (probes, ingress, scrapes) goes through output, not through here.
+    iifname != "{{ fw_pod_bridge }}" ip saddr {{ k3s_pod_cidr }} counter drop
+    iifname != "{{ fw_pod_bridge }}" ip daddr {{ k3s_pod_cidr }} ct state new counter drop
+
+{% endif %}
     # K3s pod traffic (both directions)
     ip saddr {{ k3s_pod_cidr }} accept
     ip daddr {{ k3s_pod_cidr }} accept

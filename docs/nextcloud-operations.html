@@ -2473,6 +2473,11 @@ Both verified 2026-09-14.</p>
     <td><code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/</code> → 000 at once (reset); <code>nft list chain inet filter output | grep 169.254</code> shows the counter</td>
     <td>Remove the rule from <code>fw.nft.j2</code>, <code>--tags common_firewall</code></td>
   </tr>
+  <tr>
+    <td><strong>Pod addresses only on the pod bridge</strong> (<code>fw_pod_net_iface_guard</code>, <code>fw_pod_bridge</code>, common_firewall). The accept rules for the pod network named no interface: a neighbour in the same network segment could send packets with a pod source address or have the host route new connections to pods.</td>
+    <td><code>nft list chain inet filter forward | grep cni0</code> shows two rules, the input chain one; pods start and become ready, the site answers, Prometheus targets stay up, <code>kubectl top pod -A</code> works (metrics-server → kubelet)</td>
+    <td><code>fw_pod_net_iface_guard: false</code>, <code>--tags common_firewall</code> (needed with more than one node)</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: publicly reachable, but bound to Nextcloud</h3>

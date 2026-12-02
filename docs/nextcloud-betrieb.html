@@ -2496,6 +2496,11 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>setpriv --reuid=65534 --regid=65534 --clear-groups curl -s -m 3 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/</code> → sofort 000 (Reset); <code>nft list chain inet filter output | grep 169.254</code> zeigt den Zähler</td>
     <td>Regel aus <code>fw.nft.j2</code> nehmen, <code>--tags common_firewall</code></td>
   </tr>
+  <tr>
+    <td><strong>Pod-Adressen nur auf der Pod-Bridge</strong> (<code>fw_pod_net_iface_guard</code>, <code>fw_pod_bridge</code>, common_firewall). Die Accept-Regeln für das Pod-Netz nannten keine Schnittstelle: Ein Nachbar im selben Netzsegment konnte Pakete mit einer Pod-Adresse als Absender schicken oder den Host neue Verbindungen zu Pods weiterleiten lassen.</td>
+    <td><code>nft list chain inet filter forward | grep cni0</code> zeigt zwei Regeln, die Input-Chain eine; Pods starten und werden bereit, die Seite antwortet, die Prometheus-Targets bleiben oben, <code>kubectl top pod -A</code> funktioniert (metrics-server → Kubelet)</td>
+    <td><code>fw_pod_net_iface_guard: false</code>, <code>--tags common_firewall</code> (nötig bei mehr als einem Node)</td>
+  </tr>
 </table><!-- sec-2026-12-02 -->
 
 <h3>Collabora: öffentlich erreichbar, aber an Nextcloud gebunden</h3>

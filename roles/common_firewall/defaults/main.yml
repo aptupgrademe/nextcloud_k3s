@@ -39,3 +39,12 @@ fw_lo_guard_ports: [2812, 3100, 9090, 9096, 12345]
 # run: common_firewall runs before the monitoring roles) the guard is left
 # out and the play says so - the second run adds it.
 fw_lo_guard_users: [prometheus, grafana, loki, alloy]
+
+# Pod addresses only on the pod bridge (since 2026-12-02, review N5): packets
+# with a source in k3s_pod_cidr that arrive on any other interface are dropped
+# in input and forward, and no new connection to a pod address is forwarded
+# from outside. Flannel names the bridge cni0. Single-node clusters only - with
+# a second node the pod traffic of the other node arrives on flannel.1; set
+# the switch to false there.
+fw_pod_net_iface_guard: true
+fw_pod_bridge: cni0
