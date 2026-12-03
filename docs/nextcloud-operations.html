@@ -2159,7 +2159,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>SSH</td>
-    <td>Port 10022, key-only (<code>PermitRootLogin without-password</code>), hardened sshd_config, Fail2Ban, <code>sshd_config.d/00-hardening.conf</code> pins key-only ahead of provider drop-ins (the provider drop-in <code>50-cloud-init.conf</code> otherwise re-enabled passwords, found 2026-09-30). It also pins <code>X11Forwarding no</code>, which AlmaLinux’s <code>50-redhat.conf</code> otherwise set to <code>yes</code> (found 2026-10-02). Optional country filter for port 10022 (<code>fw_ssh_geo_countries</code>, e.g. <code>[DE]</code>; enabled on the blog and on prod-a since 2026-10-02, not on prod-b; see the WordPress operations doc). Since 2026-11-24 <code>00-hardening.conf</code> also pins the algorithms (<code>ssh_pin_crypto</code>): key exchange post-quantum first (<code>mlkem768x25519-sha256</code>, <code>sntrup761x25519</code>), then curve25519; only AEAD ciphers (ChaCha20-Poly1305, AES-GCM) and ETM MACs. GSSAPI is off since 2026-11-23. <code>sshd -t</code> validates every new configuration before it replaces the old one.</td>
+    <td>Port 10022, key-only (<code>PermitRootLogin without-password</code>), hardened sshd_config, Fail2Ban, <code>sshd_config.d/00-hardening.conf</code> pins key-only ahead of provider drop-ins (the provider drop-in <code>50-cloud-init.conf</code> otherwise re-enabled passwords, found 2026-09-30). It also pins <code>X11Forwarding no</code>, which AlmaLinux’s <code>50-redhat.conf</code> otherwise set to <code>yes</code> (found 2026-10-02). Optional country filter for port 10022 (<code>fw_ssh_geo_countries</code>, e.g. <code>[DE]</code>; enabled on the blog and on prod-a since 2026-10-02, not on prod-b; see the WordPress operations doc). Since 2026-11-24 <code>00-hardening.conf</code> also pins the algorithms (<code>ssh_pin_crypto</code>): key exchange post-quantum only (<code>mlkem768x25519-sha256</code>, <code>sntrup761x25519</code>; curve25519 and DH removed on 2026-12-03, after the NSA advisory on post-quantum cryptography); only AEAD ciphers (ChaCha20-Poly1305, AES-GCM) and ETM MACs. GSSAPI is off since 2026-11-23. <code>sshd -t</code> validates every new configuration before it replaces the old one.</td>
     <td><code>common_ssh</code>, <code>common_fail2ban</code>, <code>common_firewall</code></td>
   </tr>
   <tr>
@@ -2318,7 +2318,7 @@ Both verified 2026-09-14.</p>
   <tr>
     <td>SSH algorithms pinned<br>(<code>ssh_pin_crypto</code>), GSSAPI off</td>
     <td><code>sshd -T | grep -E '^(kexalgorithms|ciphers|macs)'</code></td>
-    <td>Every current client (OpenSSH, PuTTY, WinSCP, Ansible) supports curve25519 and AES-GCM; only very old clients fail. <code>sshd -t</code> validates new configurations before they replace the old one.</td>
+    <td>The client needs OpenSSH 9.0+ (sntrup761, Windows 11 ships 9.5) or 9.9+ (ML-KEM), PuTTY/WinSCP from 0.78 or 6.0; older clients fail at the key exchange (error <code>no matching key exchange method</code>). Update the client or use the provider console. <code>sshd -t</code> validates new configurations before they replace the old one.</td>
   </tr>
   <tr>
     <td>mysqld_exporter only with <code>PROCESS</code><br>(<code>mariadb_exporter_priv</code>)</td>

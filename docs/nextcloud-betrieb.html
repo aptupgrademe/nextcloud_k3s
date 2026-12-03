@@ -2181,7 +2181,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>SSH</td>
-    <td>Port 10022, Key-only (<code>PermitRootLogin without-password</code>), gehärtete sshd_config, Fail2Ban, <code>sshd_config.d/00-hardening.conf</code> pinnt Key-only vor Anbieter-Drop-ins (der Anbieter-Drop-in <code>50-cloud-init.conf</code> schaltete Passwörter sonst wieder ein, gefunden 30.09.2026). Dort steht auch <code>X11Forwarding no</code>, weil AlmaLinux’ <code>50-redhat.conf</code> sonst <code>yes</code> setzte (gefunden 02.10.2026). Optionaler Länderfilter für Port 10022 (<code>fw_ssh_geo_countries</code>, z. B. <code>[DE]</code>; aktiv auf dem Blog und auf prod-a seit 02.10.2026, prod-b ohne; siehe WordPress-Betriebsdoku). Seit 24.11.2026 legt <code>00-hardening.conf</code> auch die Verfahren fest (<code>ssh_pin_crypto</code>): Schlüsselaustausch zuerst Post-Quantum (<code>mlkem768x25519-sha256</code>, <code>sntrup761x25519</code>), dann curve25519; nur AEAD-Ciphers (ChaCha20-Poly1305, AES-GCM) und ETM-MACs. GSSAPI ist seit 23.11.2026 aus. <code>sshd -t</code> prüft jede neue Konfiguration, bevor sie die alte ersetzt.</td>
+    <td>Port 10022, Key-only (<code>PermitRootLogin without-password</code>), gehärtete sshd_config, Fail2Ban, <code>sshd_config.d/00-hardening.conf</code> pinnt Key-only vor Anbieter-Drop-ins (der Anbieter-Drop-in <code>50-cloud-init.conf</code> schaltete Passwörter sonst wieder ein, gefunden 30.09.2026). Dort steht auch <code>X11Forwarding no</code>, weil AlmaLinux’ <code>50-redhat.conf</code> sonst <code>yes</code> setzte (gefunden 02.10.2026). Optionaler Länderfilter für Port 10022 (<code>fw_ssh_geo_countries</code>, z. B. <code>[DE]</code>; aktiv auf dem Blog und auf prod-a seit 02.10.2026, prod-b ohne; siehe WordPress-Betriebsdoku). Seit 24.11.2026 legt <code>00-hardening.conf</code> auch die Verfahren fest (<code>ssh_pin_crypto</code>): Schlüsselaustausch nur Post-Quantum (<code>mlkem768x25519-sha256</code>, <code>sntrup761x25519</code>; curve25519 und DH sind seit 03.12.2026 entfernt, nach der NSA-Warnung zur Post-Quanten-Kryptografie); nur AEAD-Ciphers (ChaCha20-Poly1305, AES-GCM) und ETM-MACs. GSSAPI ist seit 23.11.2026 aus. <code>sshd -t</code> prüft jede neue Konfiguration, bevor sie die alte ersetzt.</td>
     <td><code>common_ssh</code>, <code>common_fail2ban</code>, <code>common_firewall</code></td>
   </tr>
   <tr>
@@ -2341,7 +2341,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   <tr>
     <td>SSH-Verfahren festgelegt<br>(<code>ssh_pin_crypto</code>), GSSAPI aus</td>
     <td><code>sshd -T | grep -E '^(kexalgorithms|ciphers|macs)'</code></td>
-    <td>Jeder aktuelle Client (OpenSSH, PuTTY, WinSCP, Ansible) kann curve25519 und AES-GCM; nur sehr alte Clients scheitern. <code>sshd</code> prüft neue Konfigurationen vor dem Ersetzen mit <code>sshd -t</code>.</td>
+    <td>Der Client braucht OpenSSH 9.0+ (sntrup761, Windows 11 bringt 9.5) oder 9.9+ (ML-KEM), PuTTY/WinSCP ab 0.78 bzw. 6.0; ältere Clients scheitern am Schlüsselaustausch (Fehler <code>no matching key exchange method</code>). Dann den Client aktualisieren oder über die Konsole des Anbieters gehen. <code>sshd</code> prüft neue Konfigurationen vor dem Ersetzen mit <code>sshd -t</code>.</td>
   </tr>
   <tr>
     <td>mysqld_exporter nur mit <code>PROCESS</code><br>(<code>mariadb_exporter_priv</code>)</td>
