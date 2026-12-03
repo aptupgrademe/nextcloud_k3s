@@ -238,14 +238,14 @@
       FOUND="$(grep -c ' FOUND$' "$SCAN_LOG")"
 
       if [ "$RC" -gt 2 ] || ! [ "${SCANNED:-0}" -gt 0 ] 2>/dev/null; then
-        mail -s "[$HOST] ClamAV: scan of {{ clamav.label }} FAILED (code $RC, ${SCANNED:-no} files scanned)" {{ clamav_mail }} < "$SCAN_LOG"
+        /usr/local/sbin/night-mail -s "[$HOST] ClamAV: scan of {{ clamav.label }} FAILED (code $RC, ${SCANNED:-no} files scanned)" {{ clamav_mail }} < "$SCAN_LOG"
         exit 1
       fi
 
       if [ "$FOUND" -gt 0 ]; then
-        mail -s "[$HOST] ClamAV: infected file(s) found in {{ clamav.label }}" {{ clamav_mail }} < "$SCAN_LOG"
+        /usr/local/sbin/night-mail -s "[$HOST] ClamAV: infected file(s) found in {{ clamav.label }}" {{ clamav_mail }} < "$SCAN_LOG"
       elif [ "$RC" -ne 0 ] && [ "${ERRORS:-1}" -ge {{ clamav_error_mail_min | int }} ] 2>/dev/null; then
-        mail -s "[$HOST] ClamAV: scan of {{ clamav.label }} could not read ${ERRORS:-some} file(s)" {{ clamav_mail }} < "$SCAN_LOG"
+        /usr/local/sbin/night-mail -s "[$HOST] ClamAV: scan of {{ clamav.label }} could not read ${ERRORS:-some} file(s)" {{ clamav_mail }} < "$SCAN_LOG"
       fi
 
       exit 0

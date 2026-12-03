@@ -1,0 +1,48 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# night-mail: drop-in for "mail -s SUBJECT RECIPIENT" (body on stdin) for the
+# nightly jobs. Between {{ night_mail_window_start }} and {{ night_mail_window_end }} the message is
+# spooled in /var/spool/night-digest and goes out with the night report
+# (night-digest, cron at {{ night_mail_window_end }}); at any other time, or if spooling fails,
+# it is mailed at once. Owner decision 2026-12-03: one mail per host and night
+# instead of up to eight.
+set -u
+SPOOL=/var/spool/night-digest
+START={{ night_mail_window_start }}
+END={{ night_mail_window_end }}
+ENABLED={{ 1 if night_mail_digest else 0 }}
+
+subj=""
+args=("$@")
+while getopts "s:" opt; do
+    case $opt in
+        s) subj=$OPTARG ;;
+        *) exec /usr/bin/mail "${args[@]}" ;;
+    esac
+done
+shift $((OPTIND - 1))
+rcpt="$*"
+
+# NIGHT_MAIL_TEST_TIME=HHMM pretends another time (for testing the window).
+now=$((10#${NIGHT_MAIL_TEST_TIME:-$(date +%H%M)}))
+start=$((10#$START)); end=$((10#$END))
+if [ "$start" -gt "$end" ]; then          # window crosses midnight
+    { [ "$now" -ge "$start" ] || [ "$now" -lt "$end" ]; } && inside=1 || inside=0
+else
+    { [ "$now" -ge "$start" ] && [ "$now" -lt "$end" ]; } && inside=1 || inside=0
+fi
+if [ "$ENABLED" != 1 ] || [ "$inside" != 1 ]; then
+    exec /usr/bin/mail "${args[@]}"
+fi
+
+umask 077
+base="$SPOOL/$(date +%Y%m%d-%H%M%S)-$$"
+if mkdir -p "$SPOOL" && {
+        printf 'Subject: %s\nTo: %s\nTime: %s\n\n' "$subj" "$rcpt" "$(date '+%F %T')"
+        cat
+    } > "$base.tmp" && mv "$base.tmp" "$base.msg"; then
+    exit 0
+fi
+# Spooling failed: mail at once with what is left (the body may be cut off).
+rm -f "$base.tmp"
+exec /usr/bin/mail "${args[@]}"

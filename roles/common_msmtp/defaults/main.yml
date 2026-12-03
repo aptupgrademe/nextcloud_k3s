@@ -11,3 +11,14 @@ msmtp_port:     "{{ mail_smtpport }}"
 msmtp_from:     "{{ mail_from_address }}@{{ mail_domain }}"
 msmtp_user:     "{{ mail_smtpname }}"
 msmtp_password: "{{ mail_smtppassword }}"
+
+# Night digest (owner decision 2026-12-03: fewer nightly mails). The nightly jobs
+# (AIDE, rkhunter, updates, ClamAV, integrity check, Trivy) send through
+# /usr/local/sbin/night-mail. Inside the window it spools the message instead of
+# mailing it; at the end of the window one mail per host carries them all.
+# Outside the window (a daytime Ansible run, a scan that runs long) it mails at
+# once. SSH login and auditd alerts never go through it. false = mail at once.
+night_mail_digest: true
+night_mail_window_start: "2300"   # HHMM local time
+night_mail_window_end: "0630"     # the digest is sent at this time
+night_mail_to: "{{ email }}"

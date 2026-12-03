@@ -19,6 +19,8 @@
 set -u
 REPOS="${1:?usage: update-vendor-repos <repo-id,...> [mail-to]}"
 MAIL_TO="${2:-root}"
+# night-mail (common_msmtp) spools the mail for the night report (2026-12-03)
+MAILER=/usr/local/sbin/night-mail; [ -x "$MAILER" ] || MAILER=/usr/bin/mail
 
 list() { rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n' | sort; }
 before=$(list)
@@ -42,6 +44,6 @@ if [ $rc -ne 0 ] || [ -n "$changes" ]; then
         fi
         echo
         echo "The services are restarted at 03:45 (restart-updated-services)."
-    } | /usr/bin/mail -s "[$(hostname -f)] ${prefix}vendor repository updates" "$MAIL_TO"
+    } | "$MAILER" -s "[$(hostname -f)] ${prefix}vendor repository updates" "$MAIL_TO"
 fi
 exit $rc

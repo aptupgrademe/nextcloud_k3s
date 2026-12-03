@@ -53,7 +53,9 @@ def mail(subject, head, items, findings, gone):
         body.append(f'{f["severity"]:8} {f["id"]:20} {f["pkg"]} {f["installed"]} -> {f["fixed"]}')
         body.append(f'         {f["image"]}  ({f["target"]})')
     body += ["", f"Reports: {REPORTS}/", "Grafana: trivy_image_vulnerabilities"]
-    r = subprocess.run(["mail", "-s", subject, MAIL_TO],
+    # night-mail (common_msmtp) spools it for the night report (2026-12-03)
+    mailer = "/usr/local/sbin/night-mail" if os.access("/usr/local/sbin/night-mail", os.X_OK) else "mail"
+    r = subprocess.run([mailer, "-s", subject, MAIL_TO],
                        input="\n".join(body) + "\n", text=True, check=False)
     return r.returncode == 0
 

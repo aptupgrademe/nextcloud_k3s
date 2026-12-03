@@ -43,6 +43,8 @@
     - { key: "MIRRORS_MODE",         value: "0" }          # use any mirror
     - { key: "WEB_CMD",              value: "curl -L" }    # -L follows HTTP→HTTPS redirects (SourceForge)
     - { key: "MAIL-ON-WARNING",      value: "{{ rkhunter_mail }}" }
+    # night-mail (common_msmtp): the 03:15 warnings go out with the night report
+    - { key: "MAIL_CMD",             value: '/usr/local/sbin/night-mail -s "[rkhunter] Warnings found for ${HOST_NAME}"' }
     - { key: "AUTO_X_DETECT",        value: "0" }          # no X display
     - { key: "TMPDIR",               value: "/var/lib/rkhunter/tmp" }
     - { key: "PKGMGR",               value: "RPM" }        # use RPM for binary checks
@@ -93,8 +95,11 @@
     name: "rkhunter daily scan"
     hour: "3"
     minute: "15"
-    # heartbeat-mark (common_node_exporter) after the scan, whatever its exit code
-    job: "/usr/bin/rkhunter --check --cronjob --report-warnings-only --nocolors 2>&1; /usr/local/sbin/heartbeat-mark rkhunter 108000"
+    # heartbeat-mark (common_node_exporter) after the scan, whatever its exit code.
+    # stdout goes to /dev/null: rkhunter mails its warnings itself (MAIL-ON-WARNING),
+    # and cron mailed the same warnings a second time to root (found 2026-12-03:
+    # every warning arrived twice). Errors on stderr still reach cron mail.
+    job: "/usr/bin/rkhunter --check --cronjob --report-warnings-only --nocolors >/dev/null; /usr/local/sbin/heartbeat-mark rkhunter 108000"
     user: root
 
 # The EPEL package ships its own /etc/cron.daily/rkhunter, so every host ran

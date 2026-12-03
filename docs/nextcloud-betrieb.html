@@ -1161,7 +1161,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   zu Load, Speicher, Plattenplatz und Inodes, fail2ban (das es zusätzlich
   automatisch neu startet), den übrigen Diensten, ob die Firewall wirklich auf
   Default-Drop steht, K3s-Pods in schlechtem Zustand und TLS-Zertifikaten kurz
-  vor Ablauf. rkhunter, ClamAV, AIDE und dnf-automatic mailen unabhängig davon.
+  vor Ablauf. rkhunter, ClamAV, AIDE und dnf-automatic mailen unabhängig davon. Was diese Nachtjobs zwischen 23:00 und 06:30 melden, kommt seit dem 03.12.2026 gesammelt als eine Mail pro Server um 06:30 („Night report“, <code>night-mail</code> und <code>night-digest</code> aus <code>common_msmtp</code>, abschaltbar mit <code>night_mail_digest: false</code>). Der automatische Neustart um 03:30 mailt nicht mehr, der Grund steht im Journal (<code>journalctl -t auto-reboot</code>); eine Mail kommt nur, wenn um 06:00 noch ein Neustart aussteht. SSH-Login- und auditd-Alarme gehen weiter sofort raus.
   <strong>Prometheus dient nur Dashboards und Historie.</strong> Es wertet zwar
   die Regeln in <code>alert.rules.yml</code> aus
   (<code>DiskSpaceLow</code>, <code>DiskSpaceCritical</code>,

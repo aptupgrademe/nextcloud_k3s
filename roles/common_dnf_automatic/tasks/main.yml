@@ -98,9 +98,10 @@
 # drop-in above). A pending reboot leaves a patched kernel/glibc/
 # systemd unused until the box actually restarts, so reboot automatically at
 # 03:30 - safely after the install window, in the least busy hour - if one is
-# genuinely pending. Mail is sent first so there's a record of why the box
-# went down, via the existing msmtp relay (common_msmtp), same address
-# rkhunter already reports to.
+# genuinely pending. The reason goes to the journal (tag auto-reboot), not to
+# mail: a reboot after an update is routine, Zabbix and the uptime show it, and
+# the 06:00 check below still mails when a reboot is pending but did not happen
+# (owner decision 2026-12-03: fewer nightly mails).
 # -----------------------------------------------------------------------------
 - name: dnf-automatic | Configure nightly automatic reboot if required
   ansible.builtin.cron:
@@ -109,7 +110,7 @@
     minute: "30"
     job: >-
       OUT=$(/usr/bin/needs-restarting -r 2>&1);
-      [ $? -ne 0 ] && { echo "$OUT" | /usr/bin/mail -s "[$(hostname -f)] Rebooting now after security update" {{ dnf_automatic_reboot_mail }}; /usr/sbin/shutdown -r now; }
+      [ $? -ne 0 ] && { echo "$OUT" | /usr/bin/logger -t auto-reboot; /usr/sbin/shutdown -r now; }
     user: root
 
 # -----------------------------------------------------------------------------
@@ -179,5 +180,5 @@
     minute: "0"
     job: >-
       OUT=$(/usr/bin/needs-restarting -r 2>&1);
-      [ $? -ne 0 ] && echo "$OUT" | /usr/bin/mail -s "[$(hostname -f)] WARNING: reboot still required after automatic reboot attempt" {{ dnf_automatic_reboot_mail }}
+      [ $? -ne 0 ] && echo "$OUT" | /usr/local/sbin/night-mail -s "[$(hostname -f)] WARNING: reboot still required after automatic reboot attempt" {{ dnf_automatic_reboot_mail }}
     user: root

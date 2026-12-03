@@ -165,7 +165,9 @@ def main():
              "Full report on the host: %s" % path,
              "Expected noise goes into aide_update_report_ignore / aide_update_dnf_side_effects",
              "(common_cis_hardening defaults)."]
-    subprocess.run(["/usr/bin/mail", "-s", "[%s] AIDE: %d unexplained change(s) taken into the baseline"
+    # night-mail (common_msmtp) spools it for the night report; /usr/bin/mail if missing
+    mailer = "/usr/local/sbin/night-mail" if os.access("/usr/local/sbin/night-mail", os.X_OK) else "/usr/bin/mail"
+    subprocess.run([mailer, "-s", "[%s] AIDE: %d unexplained change(s) taken into the baseline"
                     % (host, len(unexplained)), MAILTO], input="\n".join(body) + "\n", text=True)
     return 0
 

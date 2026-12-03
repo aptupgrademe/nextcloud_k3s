@@ -12,6 +12,8 @@
 set -u
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 MAILTO="{{ email }}"
+# night-mail (common_msmtp): spooled for the night report when run at night (2026-12-03)
+MAILER=/usr/local/sbin/night-mail; [ -x "$MAILER" ] || MAILER=/usr/bin/mail
 HOST=$(hostname -f 2>/dev/null || hostname)
 # Apps without a signature of their own (hand-made or unsigned apps) would
 # report every night; they are listed in nextcloud_integrity_skip_apps.
@@ -30,7 +32,7 @@ mail_once() {
     new=$(cat)
     if [ -z "$new" ]; then rm -f "$f"; return 0; fi
     if [ -f "$f" ] && [ "$(cat "$f")" = "$new" ]; then return 0; fi
-    printf '%s\n' "$new" | head -n 400 | /usr/bin/mail -s "$2" "$MAILTO" && printf '%s\n' "$new" > "$f"
+    printf '%s\n' "$new" | head -n 400 | "$MAILER" -s "$2" "$MAILTO" && printf '%s\n' "$new" > "$f"
     chmod 600 "$f" 2>/dev/null
 }
 
@@ -76,7 +78,7 @@ pods.sort(key=lambda p: p["metadata"]["creationTimestamp"])
 print(pods[-1]["metadata"]["name"] if pods else "")' 2>/dev/null)
 if [ -z "$POD" ]; then
     echo "No running Nextcloud pod on ${HOST} - nothing was checked tonight." \
-        | /usr/bin/mail -s "[${HOST}] Nextcloud integrity check: no running pod" "$MAILTO"
+        | "$MAILER" -s "[${HOST}] Nextcloud integrity check: no running pod" "$MAILTO"
     exit 1
 fi
 
@@ -115,7 +117,7 @@ if [ -n "$report" ]; then
         echo "Compare with the image (kubectl exec ... -- php occ integrity:check-core) and"
         echo "see docs: Security, \"Nightly integrity check\"."
         echo "${report}" | head -n 400
-    } | /usr/bin/mail -s "[${HOST}] Nextcloud integrity check: differences found" "$MAILTO"
+    } | "$MAILER" -s "[${HOST}] Nextcloud integrity check: differences found" "$MAILTO"
 fi
 # -----------------------------------------------------------------------------
 # Second comparison, one that www-data cannot fake (since 2026-12-02, review
@@ -168,7 +170,7 @@ if [ -n "$img_apps" ]; then
     if [ -f "$STATE_DIR/image.apps" ] && [ "$(cat "$STATE_DIR/image.apps")" != "$img_apps" ]; then
         printf 'App directories in apps/ that the image does not ship changed on %s.\nBefore: %s\nNow:    %s\n' \
             "$HOST" "$(cat "$STATE_DIR/image.apps")" "$img_apps" \
-            | /usr/bin/mail -s "[${HOST}] Nextcloud: apps outside the image changed" "$MAILTO"
+            | "$MAILER" -s "[${HOST}] Nextcloud: apps outside the image changed" "$MAILTO"
     fi
     printf '%s\n' "$img_apps" > "$STATE_DIR/image.apps"
 fi

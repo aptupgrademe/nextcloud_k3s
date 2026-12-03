@@ -58,3 +58,35 @@
     mode:  "0640"
     modification_time: preserve
     access_time:       preserve
+
+
+# -----------------------------------------------------------------------------
+# Night digest (2026-12-03): night-mail spools the nightly jobs' mails, night-digest
+# sends them as one mail per host at the end of the window. See defaults/main.yml.
+# -----------------------------------------------------------------------------
+- name: msmtp | Night digest scripts
+  ansible.builtin.template:
+    src: "{{ item }}.sh.j2"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - night-mail
+    - night-digest
+
+- name: msmtp | Night digest spool directory
+  ansible.builtin.file:
+    path: /var/spool/night-digest
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: msmtp | Send the night report at the end of the window
+  ansible.builtin.cron:
+    name: "night digest"
+    hour: "{{ (night_mail_window_end | string)[:2] | int }}"
+    minute: "{{ (night_mail_window_end | string)[2:] | int }}"
+    job: /usr/local/sbin/night-digest
+    user: root
