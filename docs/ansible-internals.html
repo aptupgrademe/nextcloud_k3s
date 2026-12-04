@@ -480,7 +480,7 @@ templates no longer ask <code>stack</code>.</p>
   <tr><td><code>common_selinux</code></td><td>SELinux enforcing, labels for HostPath directories</td></tr>
   <tr><td><code>common_k3s</code></td><td>K3s, Helm, cert-manager, F5 nginx-ingress, ServiceAccount hardening</td></tr>
   <tr><td><code>common_kube_metrics</code></td><td>Container metrics: cAdvisor (in the kubelet) and kube-state-metrics for Prometheus</td></tr>
-  <tr><td><code>next_k3s_deploy</code></td><td>the application's Kubernetes objects (Deployments, Secrets, Ingress, CronJob, policies)</td></tr>
+  <tr><td><code>next_k3s_deploy</code></td><td>the application's Kubernetes objects (Deployments, Secrets, Ingress, cron runner, policies)</td></tr>
   <tr><td><code>common_node_exporter</code>, <code>common_mysqld_exporter</code>, <code>common_redis_exporter</code>, <code>common_prometheus</code>, <code>common_grafana</code></td><td>monitoring, local only, Grafana via Ingress</td></tr>
   <tr><td><code>common_loki</code></td><td>Loki + Grafana Alloy: journal, pod logs, audit/fail2ban/Nextcloud log (14 days, local only), log alerts, dashboard "fail2ban – Bans"</td></tr>
   <tr><td><code>common_fail2ban</code>, <code>common_monit</code>, <code>common_auditd</code>, <code>common_rkhunter</code>, <code>common_clamav</code></td><td>protection, watchdog, audit, rootkit and virus scan</td></tr>
@@ -591,7 +591,7 @@ The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage)
 
 <div class="rolle">
 <p><strong><code>next_k3s_deploy</code></strong></p>
-<p><strong>What:</strong> All Kubernetes objects of the application: namespace, secrets, ConfigMaps, deployments, services, ingress, CronJob, NetworkPolicies, image policy, Collabora, notify_push, app reconciliation.
+<p><strong>What:</strong> All Kubernetes objects of the application: namespace, secrets, ConfigMaps, deployments, services, ingress, cron runner (host crontab), NetworkPolicies, image policy, Collabora, notify_push, app reconciliation.
 <strong>Why:</strong> So the application can be rebuilt from the repo at any time.</p>
 <p class="wie"><strong>How:</strong> one template and one task file per component, in dependency order (<code>import_tasks</code>) → apply each with the K8s apply pattern → wait for the new pods only if something changed → MariaDB/Redis on the host as "external services" (service without selector + endpoints pointing at the host IP).</p>
 </div>

@@ -73,6 +73,8 @@ SSH_CMD="ssh -i $SSH_KEY -p $REMOTE_SSH_PORT -o LogLevel=ERROR $REMOTE_USER@$REM
 # unquoted expansion splits the SSH args into rsync source paths and uploads
 # local files (including the SSH key itself) to the remote. Always inline -e.
 RSYNC_E="ssh -i $SSH_KEY -p $REMOTE_SSH_PORT -o LogLevel=ERROR"
+# Pause file of the host cron runner (nextcloud_cron_pause_file, next_k3s_deploy)
+CRON_PAUSE_FILE="/run/nextcloud-cron.pause"
 OCC="k3s kubectl exec deployment/$DEPLOYMENT -n $NAMESPACE -c nextcloud-fpm -- runuser -u www-data -- php /var/www/html/occ"
 
 # </dev/null: ssh would otherwise swallow stdin, and the confirmation below
@@ -96,13 +98,15 @@ echo "[1/8] Enabling maintenance mode ..."
 $SSH_CMD "$OCC maintenance:mode --on" || true
 
 echo "[2/8] Scaling down Nextcloud, notify_push and the cron job ..."
-# The CronJob keeps starting a pod every 5 minutes even with the deployment at
-# 0, and config.php from the backup (step 3) has maintenance mode OFF - cron
-# would run against half-restored files and an old database for the whole
-# restore (review finding 2026-11-23). Suspend it, remove running cron pods,
-# stop notify_push too; step 7 resumes everything.
-$SSH_CMD "k3s kubectl patch cronjob/nextcloud-cron -n $NAMESPACE -p '{\"spec\":{\"suspend\":true}}'"
-$SSH_CMD "k3s kubectl get jobs -n $NAMESPACE -o name | grep nextcloud-cron | xargs -r k3s kubectl delete -n $NAMESPACE" || true
+# config.php from the backup (step 3) has maintenance mode OFF, so cron.php
+# would run against half-restored files and an old database as soon as the
+# pod is back in step 7 (review finding 2026-11-23). Since 2026-12-04 cron.php
+# runs from the host crontab (/usr/local/sbin/nextcloud-cron, next_k3s_deploy):
+# the pause file makes it skip every run until step 8 removes it. It lives in
+# /run, so a reboot clears it; if this script stops halfway, remove it by hand
+# (the Grafana alert "Hintergrundjobs laufen nicht" fires after 30 minutes).
+# Wait for a run that is still going (it holds the lock), stop notify_push too.
+$SSH_CMD "touch $CRON_PAUSE_FILE && flock -w 600 /run/nextcloud-cron.lock true" || true
 $SSH_CMD "k3s kubectl scale deployment/notify-push -n $NAMESPACE --replicas=0" || true
 $SSH_CMD "k3s kubectl scale deployment/$DEPLOYMENT -n $NAMESPACE --replicas=0"
 $SSH_CMD "k3s kubectl wait pod \
@@ -137,8 +141,17 @@ echo "[8/8] Rebuilding file index and disabling maintenance mode ..."
 $SSH_CMD "$OCC maintenance:mode --off"
 $SSH_CMD "$OCC maintenance:data-fingerprint"
 $SSH_CMD "$OCC files:scan --all"
+# files:scan reads the user files only, not appdata_<instanceid>. A cache
+# rebuilt without this left 433-621 appdata folders at size -1 on prod-a:
+# Nextcloud rescans such a folder on every access (~100 queries and up to
+# 1.4 s per favicon/avatar request, found 2026-12-04). One run per app folder;
+# preview is skipped (hundreds of thousands of files, no -1 entries there).
+IID="$($SSH_CMD "$OCC config:system:get instanceid" | tr -d '[:space:]')"
+for APPDIR in $($SSH_CMD "ls $REMOTE_DATA_DIR/appdata_$IID" | grep -vx preview); do
+  $SSH_CMD "$OCC files:scan-app-data $APPDIR" >/dev/null || echo "  WARNING: files:scan-app-data $APPDIR failed"
+done
 $SSH_CMD "k3s kubectl scale deployment/notify-push -n $NAMESPACE --replicas=1" || true
-$SSH_CMD "k3s kubectl patch cronjob/nextcloud-cron -n $NAMESPACE -p '{\"spec\":{\"suspend\":false}}'"
+$SSH_CMD "rm -f $CRON_PAUSE_FILE"
 
 # Security review M7 (2026-12-01): the code comes back from the backup, so a
 # web shell in it would come back too. Nextcloud's own signature check shows

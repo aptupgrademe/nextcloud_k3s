@@ -34,8 +34,8 @@ would lock users out. Instead:
 
 So the dump and the files end up only seconds to a few minutes apart. The log
 reports the gap ("Abstand Dump-Start -> Dateien final"). Anything that changed
-inside it is reconciled after a restore by `occ files:scan --all`, which
-`scripts/nextcloud-restore.sh` runs. At worst, metadata created in those
+inside it is reconciled after a restore by `occ files:scan --all` (plus
+`occ files:scan-app-data` per appdata folder), which `scripts/nextcloud-restore.sh` runs. At worst, metadata created in those
 minutes (e.g. a new share) is missing. File data is never broken.
 
 ## Setup
@@ -89,6 +89,9 @@ zcat $B/db/<db>_<latest>.sql.gz | ssh root@HOST 'mysql <db>'
 ssh root@HOST 'k3s kubectl scale deploy/nextcloud -n nextcloud --replicas=1'
 # then, as www-data in the nextcloud-fpm container:
 #   occ maintenance:data-fingerprint && occ files:scan --all
+#   occ files:scan-app-data <dir>  for every folder in data/appdata_<instanceid> except preview
+#                                  (files:scan skips appdata; unscanned folders stay at size -1 and are
+#                                  rescanned on every request - found 2026-12-04)
 #   occ integrity:check-core      (empty = the restored code is the release)
 ```
 

@@ -58,6 +58,19 @@ spec:
     spec:
       # Nextcloud/nginx/exporter never talk to the Kubernetes API — no SA token needed.
       automountServiceAccountToken: false
+      # "mariadb" and "redis" (dbhost in config.php, host in redis.config.php)
+      # are Services whose only endpoint is the host itself
+      # (external-services.yml.j2). Without these entries every PHP request
+      # asked CoreDNS for both names first: median 3.5 + 1.7 ms, p90 84 + 20 ms
+      # under load (analysis 2026-12-04). nsswitch in the image is "files dns",
+      # so /etc/hosts answers and CoreDNS is not asked. Same address as the
+      # Endpoints, so nextcloud-netpol (ipBlock {{ nextcloud_ipv4 }}/32) still
+      # covers the traffic.
+      hostAliases:
+      - ip: "{{ nextcloud_ipv4 }}"
+        hostnames:
+        - mariadb
+        - redis
       # -------------------------------------------------------------------
       # Init container: fix HostPath directory ownership for www-data (uid 33)
       # Only chowns the top-level directories (not recursive) so it's fast.
@@ -402,7 +415,7 @@ spec:
             cpu: "50m"
           limits:
             memory: "256Mi"
-            cpu: "500m"
+            cpu: "{{ nextcloud_nginx_cpu_limit | default('500m') }}"
         startupProbe:
           tcpSocket:
             port: 80

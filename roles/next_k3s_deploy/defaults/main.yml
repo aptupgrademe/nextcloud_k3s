@@ -37,10 +37,13 @@ nextcloud_preview_jpeg_quality: 70
 # host_vars - on prod-a and prod-b since their K3s cutover (self-test passes).
 nextcloud_notify_push_enabled: false
 
-# Upper run time of one cron.php run (CronJob activeDeadlineSeconds). cron.php
-# normally finishes within minutes; a run that is still there after an hour
-# hangs and would block all later runs (concurrencyPolicy: Forbid).
+# Upper run time of one cron.php run (timeout in /usr/local/sbin/nextcloud-cron,
+# cronjob.yml). cron.php normally finishes within minutes; a run that is still
+# there after an hour hangs and would block all later runs (one at a time, flock).
 nextcloud_cron_deadline_seconds: 3600
+# While this file exists, nextcloud-cron skips every run (scripts/nextcloud-restore.sh
+# creates it during a restore). /run: a reboot never leaves cron paused.
+nextcloud_cron_pause_file: /run/nextcloud-cron.pause
 
 # App users land on after login ('files', 'dashboard', ...). Empty = Nextcloud's
 # own default (the dashboard). Written as 'defaultapp' into custom.config.php.

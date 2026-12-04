@@ -79,7 +79,8 @@ nextcloud_fpm_start_servers: 8
 nextcloud_fpm_min_spare:    4
 nextcloud_fpm_max_spare:    16
 nextcloud_fpm_mem_limit:    "6Gi"
-nextcloud_fpm_cpu_limit:    "3000m"
+nextcloud_fpm_cpu_limit:    "6000m"   # 2026-12-04: was 3000m, throttled in preview bursts
+nextcloud_nginx_cpu_limit:  "2000m"   # default 500m
 
 # K3s container requests/limits (defaults in group_vars/all/main.yml). The
 # Nextcloud limits are set with the FPM pool above; its requests keep the

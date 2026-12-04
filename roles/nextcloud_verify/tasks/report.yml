@@ -54,7 +54,11 @@
     _r_protections:    "{{ (_v_protections.stdout_lines | default([]) | last | default('')) == 'RESULT 0' }}"
     # Nextcloud
     _r_occ:            "{{ (_v_occ_status.stdout | default('{}', true) | from_json).installed | default(false) | bool }}"
-    _r_bg_mode:        "{{ (_v_bg_mode.stdout | default('') | trim) == 'cron' }}"
+    # "cron <seconds since lastcron>": mode cron and a run within 15 minutes
+    # (every 5 min; a rollout or update can skip one or two)
+    _r_bg_mode: >-
+      {{ ((_v_bg_mode.stdout | default('') | trim).split() + ['', ''])[0] == 'cron'
+         and (((_v_bg_mode.stdout | default('') | trim).split() + ['', '99999'])[1] | int(99999)) <= 900 }}
     # Performance
     _r_redis:          "{{ (_v_redis.stdout | default('') | trim) == 'ok' }}"
     _r_mariadb_pod:    "{{ (_v_mariadb_pod.stdout | default('') | trim) == 'ok' }}"
@@ -68,7 +72,9 @@
     _d_error_pods:     "{{ _v_error_pods.stdout | default('') | trim | replace('\n', ', ') | default('none', true) }}"
     _d_server_hdr:     "{{ _v_headers.stdout | default('') | regex_search('server: ([^\r\n]+)', '\\1') | default([], true) | first | default('(not set)') }}"
     _d_nc_version:     "{{ (_v_status.content | default('{}', true) | from_json).versionstring | default('?') }}"
-    _d_bg_mode:        "{{ _v_bg_mode.stdout | default('?') | trim }}"
+    _d_bg_mode: >-
+      {{ ((_v_bg_mode.stdout | default('?') | trim).split() + ['?', '?'])[0] }},
+      last run {{ ((_v_bg_mode.stdout | default('') | trim).split() + ['?', '?'])[1] }} s ago
     _d_protections: >-
       {{ 'loopback guard, policies, RBAC, sockets ok' if (_v_protections.stdout_lines | default([]) | last | default('')) == 'RESULT 0'
          else (_v_protections.stdout_lines | default([]) | select('match', 'FAIL') | join('; ') | default('no result', true)) }}
@@ -150,7 +156,7 @@
 
       {{ _h }}── Nextcloud / Performance ──────────────────────────────────{{ _z }}
         {{ _ok if _r_occ | bool else _fail }}  OCC status                   {{ 'ok' if _r_occ | bool else _r ~ 'ERROR – occ reports not installed!' ~ _z }}
-        {{ _ok if _r_bg_mode | bool else _fail }}  background job mode          {{ _d_bg_mode }}{{ '' if _r_bg_mode | bool else _r ~ '  ← must be "cron"!' ~ _z }}
+        {{ _ok if _r_bg_mode | bool else _fail }}  background job mode          {{ _d_bg_mode }}{{ '' if _r_bg_mode | bool else _r ~ '  ← must be "cron", last run at most 900 s ago!' ~ _z }}
         {{ _ok if _r_redis | bool else _fail }}  Redis (pod → host)           {{ 'ok' if _r_redis | bool else _r ~ 'ERROR – Redis unreachable!' ~ _z }}
         {{ _ok if _r_mariadb_pod | bool else _fail }}  MariaDB (pod → host)         {{ 'ok' if _r_mariadb_pod | bool else _r ~ 'ERROR – port 3306 unreachable!' ~ _z }}
         {{ _ok if _r_bbr | bool else _fail }}  TCP BBR                      {{ _v_bbr.stdout | default('?') | trim }}

@@ -202,14 +202,21 @@
   check_mode: false   # read-only query, also runs in --check
   failed_when: false
 
-# "cron" = background jobs run every 5 minutes from a Kubernetes CronJob
-# (next_k3s_deploy, cronjob.yml); "ajax"/"webcron" would mean they only run
-# when someone uses the web UI.
-- name: Verify | Nextcloud – Background-Job-Modus (soll cron sein)
+# "cron" = background jobs run every 5 minutes from the host crontab
+# (/usr/local/sbin/nextcloud-cron, next_k3s_deploy cronjob.yml; a Kubernetes
+# CronJob until 2026-12-04); "ajax"/"webcron" would mean they only run when
+# someone uses the web UI. Second word: seconds since the last cron.php run
+# (core lastcron) - a mode of "cron" proves nothing if no run ever comes.
+- name: Verify | Nextcloud – Background-Job-Modus (soll cron sein) und letzter Lauf
   ansible.builtin.shell: |
-    k3s kubectl exec deployment/nextcloud -n nextcloud \
-      --container nextcloud-fpm -- \
-      php /var/www/html/occ config:app:get core backgroundjobs_mode 2>/dev/null || echo 'unknown'
+    occ() {
+      k3s kubectl exec deployment/nextcloud -n nextcloud \
+        --container nextcloud-fpm -- \
+        php /var/www/html/occ "$@" 2>/dev/null
+    }
+    mode=$(occ config:app:get core backgroundjobs_mode) || mode=unknown
+    last=$(occ config:app:get core lastcron) || last=0
+    echo "$mode $(( $(date +%s) - ${last:-0} ))"
   register: _v_bg_mode
   changed_when: false
   check_mode: false   # read-only query, also runs in --check

@@ -717,8 +717,9 @@ kubectl delete namespace nptest</code></pre>
   (<code>nextcloud_egress_policy_enabled</code>): DNS, the host, Collabora, and the internet on the web and mail
   ports - never the private ranges or the metadata service. The internet part cannot be narrower without FQDN rules
   (app store, push, federation). notify_push is small and predictable and has both directions. The
-  <code>nextcloud-cron</code> pods get the same egress (<code>nextcloud-cron-netpol</code>) and therefore wait 5&nbsp;s
-  before <code>cron.php</code>: the startup race of the WordPress guide applies to them now. (The blog has
+  one-off maintenance Jobs (label <code>app: nextcloud-cron</code>) get the same egress (<code>nextcloud-cron-netpol</code>)
+  and therefore wait 5&nbsp;s before their command: the startup race of the WordPress guide applies to them too.
+  <code>cron.php</code> itself runs inside the Nextcloud pod since 2026-12-04 and so has that pod's egress. (The blog has
   its own policies for WordPress, MariaDB and Redis since 2026-08-20, see the
   WordPress operations guide (archived repository <code>www_k3s</code>).)
 </div>
@@ -784,7 +785,7 @@ kubectl delete namespace nptest</code></pre>
   <tr><td><code>next_mariadb</code></td><td>MariaDB setup, create database and user, bind-address to 0.0.0.0</td></tr>
   <tr><td><code>next_redis</code></td><td>Redis bind configuration (localhost + host IP)</td></tr>
   <tr><td><code>common_selinux</code></td><td>SELinux enforcing, <code>container_file_t</code> for HostPath directories</td></tr>
-  <tr><td><code>next_k3s_deploy</code></td><td>K8s manifests: namespace, secrets, ConfigMaps, deployments, ingress, CronJob, NetworkPolicy</td></tr>
+  <tr><td><code>next_k3s_deploy</code></td><td>K8s manifests: namespace, secrets, ConfigMaps, deployments, ingress, cron runner (host crontab), NetworkPolicy</td></tr>
   <tr><td><code>next_config</code></td><td>Post-deploy via <code>kubectl exec occ</code>: trusted_domains, apps, WOPI config</td></tr>
   <tr><td><code>nextcloud_verify</code></td><td>Smoke tests at the end of the run (38 checks, report + mail); uses the shared checks of <code>common_verify</code></td></tr>
 </table>
@@ -833,9 +834,9 @@ kubectl delete namespace nptest</code></pre>
     <td><code>aliasgroup1</code> env restricts allowed Nextcloud instances</td>
   </tr>
   <tr>
-    <td><code>cronjob.yml.j2</code></td>
-    <td>K8s CronJob</td>
-    <td>Runs <code>occ cron.php</code> every 5 minutes</td>
+    <td><code>nextcloud-cron.sh.j2</code></td>
+    <td>Script <code>/usr/local/sbin/nextcloud-cron</code> (root crontab)</td>
+    <td>Runs <code>cron.php</code> every 5 minutes in the running <code>nextcloud-fpm</code> container (<code>kubectl exec</code>, since 2026-12-04; a K8s CronJob before)</td>
   </tr>
   <tr>
     <td><code>networkpolicy.yml.j2</code></td>
@@ -1412,7 +1413,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   <tr><td>Regelmäßiger Job meldet sich nicht</td><td>max. age per job</td><td>AIDE, rkhunter, ClamAV, the auditd notifier, the SSH login alert, the geo list, dnf-automatic and others write a timestamp after every successful run (<code>heartbeat-mark</code>); missing for longer than allowed = the job no longer runs (since 2026-10-26). The systemd timer jobs get a starting value at rollout, so a job that never succeeded alerts too (2026-10-30)</td></tr>
   <tr><td>Lebenszeichen: Mailweg Grafana</td><td>always</td><td>fires on purpose, one mail per week per host; if it is missing on Monday, Grafana's mail path is broken (since 2026-10-26)</td></tr>
   <tr><td>Trivy-Scan veraltet</td><td>36 h</td><td>the nightly scan did not run</td></tr>
-  <tr><td>Nextcloud: Hintergrundjobs laufen nicht</td><td>30 min</td><td>no successful run of the CronJob <code>nextcloud-cron</code> (cron.php hangs or fails; a run is ended after <code>nextcloud_cron_deadline_seconds</code>, default 1 h)</td></tr>
+  <tr><td>Nextcloud: Hintergrundjobs laufen nicht</td><td>30 min</td><td>no successful run of <code>/usr/local/sbin/nextcloud-cron</code> (heartbeat <code>nextcloud_cron</code>; cron.php hangs or fails, no ready pod, or a pause file <code>/run/nextcloud-cron.pause</code> left behind; a run is ended after <code>nextcloud_cron_deadline_seconds</code>, default 1 h)</td></tr>
   <tr><td>Trivy-Scan fehlgeschlagen</td><td>–</td><td>the database or an image could not be scanned</td></tr>
 </table>
 <p>
@@ -1905,13 +1906,19 @@ fail2ban-client status nginx-k3s-scanner</code></pre>
   </tr>
 </table>
 
-<h3>CronJob Is Not Running</h3>
-<pre><code># Status of recent jobs:
-k3s kubectl get cronjob nextcloud-cron -n nextcloud
-k3s kubectl get jobs -n nextcloud --sort-by=.metadata.creationTimestamp | tail -5
+<h3>Background Jobs (cron.php) Are Not Running</h3>
+<pre><code># Runs and errors (output of cron.php and of the runner):
+journalctl -t nextcloud-cron --since -1h
 
-# Logs of the last job pod:
-k3s kubectl logs -n nextcloud -l job-name=nextcloud-cron-&lt;id&gt;</code></pre>
+# Root crontab entry, pause file (only during a restore), last heartbeat:
+crontab -l | grep nextcloud-cron
+ls -l /run/nextcloud-cron.pause
+cat /var/lib/node_exporter/textfile/heartbeat_nextcloud_cron.prom
+
+# One run by hand (same as the crontab):
+/usr/local/sbin/nextcloud-cron; echo "exit $?"</code></pre>
+<p>Exit 3 = paused (pause file), 4 = the previous run is still going, otherwise the exit code of cron.php or kubectl
+(no ready pod during a rollout). Until 2026-12-04 a K8s CronJob started a pod of its own every 5 minutes for this.</p>
 
 <h3>"Permission Denied" / "Read-Only File System" on dnf, sysctl, or /sys Writes via SSH</h3>
 <p>
@@ -2116,6 +2123,23 @@ Both verified 2026-09-14.</p>
   <tr><td>OCSP stapling</td><td>Not possible</td><td>Let's Encrypt has retired OCSP; certs from the current LE intermediates carry no OCSP URI, so there is nothing to staple. Re-check: <code>echo | openssl s_client -connect &lt;host&gt;:443 2&gt;/dev/null | openssl x509 -noout -ocsp_uri</code> (empty = still none). Do <strong>not</strong> re-add <code>ssl_stapling</code> to the ingress config.</td></tr>
   <tr><td>Brotli compression</td><td>Not available</td><td>The F5 NGINX OSS ingress image ships no <code>ngx_brotli</code> module, so the <code>brotli</code> ConfigMap keys are inert and responses fall back to gzip. Re-check: <code>kubectl exec -n ingress-nginx &lt;pod&gt; -- nginx -V 2&gt;&amp;1 | grep -i brotli</code> (empty = still absent). Enabling it needs a custom controller image; gzip (level 6) is the active compression.</td></tr>
 </table>
+<h3>Tuning of 2026-12-04: response times, not throughput</h3>
+<p>
+  prod-a felt slower than prod-b although its load is small (135 PHP requests per hour on average, FPM uses
+  0.02 cores over 7 days). MariaDB, OPcache, APCu, Redis and the background jobs were fine. The causes were
+  single slow requests:
+</p>
+<table>
+  <tr><th>Finding</th><th>Measurement</th><th>Change</th><th>Where</th></tr>
+  <tr><td>appdata folders with <code>size = -1</code></td><td>621 folders on prod-a; every favicon/avatar access rescanned them (~100 queries, up to 1.4&nbsp;s)</td><td><code>occ files:scan-app-data &lt;folder&gt;</code> once per app folder (without preview); the restore now does it itself</td><td><code>scripts/nextcloud-restore.sh</code> step 8</td></tr>
+  <tr><td>Pod start of the cron job</td><td><code>status.php</code> in the first seconds of every 5-minute mark p90 0.96&nbsp;s, otherwise 0.05–0.08&nbsp;s</td><td><code>cron.php</code> via <code>kubectl exec</code> in the running pod from the root crontab</td><td><code>next_k3s_deploy/tasks/cronjob.yml</code></td></tr>
+  <tr><td>CPU limits in the Nextcloud pod</td><td>preview bursts: all 30 workers busy, queue up to 31; nginx throttled in 11.7&nbsp;% (prod-b 8.6&nbsp;%) of periods</td><td>prod-a FPM 3 → 6 cores, nginx 0.5 → 2; prod-b nginx 0.5 → 1 (FPM stays at 2, throttled only 0.4&nbsp;%). A limit is a ceiling, not a reservation.</td><td><code>nextcloud_fpm_cpu_limit</code>, <code>nextcloud_nginx_cpu_limit</code> (host_vars)</td></tr>
+  <tr><td>DNS per request</td><td>every PHP request resolved <code>mariadb</code> and <code>redis</code> through CoreDNS: median 3.5 + 1.7&nbsp;ms, p90 84 + 20&nbsp;ms</td><td><code>hostAliases</code> in the pod (host IP, the same as the Endpoints)</td><td><code>nextcloud-deployment.yml.j2</code></td></tr>
+</table>
+<p>
+  <strong>Deliberately unchanged:</strong> MariaDB buffers, OPcache/APCu sizes, the number of FPM workers (more workers
+  with the same CPU limit would only fight over the same cores) and the enabled apps (each under 1&nbsp;ms).
+</p>
 <h3>Tuning of 2026-10-16: measurements and settings</h3>
 <p>
   Based on the Prometheus values of the last 7 days and counts on both hosts. Both hosts have

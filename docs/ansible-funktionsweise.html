@@ -481,7 +481,7 @@ die Templates fragen <code>stack</code> nicht mehr ab.</p>
   <tr><td><code>common_selinux</code></td><td>SELinux enforcing, Labels für HostPath-Verzeichnisse</td></tr>
   <tr><td><code>common_k3s</code></td><td>K3s, Helm, cert-manager, F5-nginx-Ingress, ServiceAccount-Härtung</td></tr>
   <tr><td><code>common_kube_metrics</code></td><td>Container-Metriken: cAdvisor (im Kubelet) und kube-state-metrics für Prometheus</td></tr>
-  <tr><td><code>next_k3s_deploy</code></td><td>Kubernetes-Objekte der Anwendung (Deployments, Secrets, Ingress, CronJob, Policies)</td></tr>
+  <tr><td><code>next_k3s_deploy</code></td><td>Kubernetes-Objekte der Anwendung (Deployments, Secrets, Ingress, Cron-Runner, Policies)</td></tr>
   <tr><td><code>common_node_exporter</code>, <code>common_mysqld_exporter</code>, <code>common_redis_exporter</code>, <code>common_prometheus</code>, <code>common_grafana</code></td><td>Monitoring, nur lokal, Grafana über Ingress</td></tr>
   <tr><td><code>common_loki</code></td><td>Loki + Grafana Alloy: Journal, Pod-Logs, audit-/fail2ban-/Nextcloud-Log (14 Tage, nur lokal), Log-Alarme, Dashboard „fail2ban – Bans“</td></tr>
   <tr><td><code>common_fail2ban</code>, <code>common_monit</code>, <code>common_auditd</code>, <code>common_rkhunter</code>, <code>common_clamav</code></td><td>Schutz, Wächter, Audit, Rootkit- und Virenscan</td></tr>
@@ -592,7 +592,7 @@ Die mitgelieferten K3s-Bausteine, die hier keiner braucht (Traefik, ServiceLB, l
 
 <div class="rolle">
 <p><strong><code>next_k3s_deploy</code></strong></p>
-<p><strong>Was:</strong> Alle Kubernetes-Objekte der Anwendung: Namespace, Secrets, ConfigMaps, Deployments, Services, Ingress, CronJob, NetworkPolicies, Image-Richtlinie, Collabora, notify_push, App-Abgleich.
+<p><strong>Was:</strong> Alle Kubernetes-Objekte der Anwendung: Namespace, Secrets, ConfigMaps, Deployments, Services, Ingress, Cron-Runner (Host-Crontab), NetworkPolicies, Image-Richtlinie, Collabora, notify_push, App-Abgleich.
 <strong>Warum:</strong> Damit die Anwendung jederzeit aus dem Repo neu aufgebaut werden kann.</p>
 <p class="wie"><strong>Wie:</strong> pro Komponente eine Vorlage und eine Task-Datei, in Abhängigkeits-Reihenfolge (<code>import_tasks</code>) → jede mit dem K8s-Apply-Muster anwenden → nur wenn sich etwas geändert hat, auf die neuen Pods warten → MariaDB/Redis auf dem Host als „externe Services“ (Service ohne Selector + Endpoints auf die Host-IP).</p>
 </div>

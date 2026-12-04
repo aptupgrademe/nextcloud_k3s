@@ -483,7 +483,7 @@ pile&nbsp;: les rôles prennent leurs valeurs directement dans leurs valeurs par
   <tr><td><code>common_selinux</code></td><td>SELinux enforcing, labels des répertoires HostPath</td></tr>
   <tr><td><code>common_k3s</code></td><td>K3s, Helm, cert-manager, ingress nginx F5, durcissement des ServiceAccounts</td></tr>
   <tr><td><code>common_kube_metrics</code></td><td>métriques des conteneurs&nbsp;: cAdvisor (dans le kubelet) et kube-state-metrics pour Prometheus</td></tr>
-  <tr><td><code>next_k3s_deploy</code></td><td>objets Kubernetes de l'application (Deployments, Secrets, Ingress, CronJob, policies)</td></tr>
+  <tr><td><code>next_k3s_deploy</code></td><td>objets Kubernetes de l'application (Deployments, Secrets, Ingress, exécuteur cron, policies)</td></tr>
   <tr><td><code>common_node_exporter</code>, <code>common_mysqld_exporter</code>, <code>common_redis_exporter</code>, <code>common_prometheus</code>, <code>common_grafana</code></td><td>supervision, en local seulement, Grafana via l'Ingress</td></tr>
   <tr><td><code>common_loki</code></td><td>Loki + Grafana Alloy&nbsp;: journal, logs des pods, logs audit/fail2ban/Nextcloud (14 jours, local seulement), alertes sur les logs, tableau de bord « fail2ban – Bans »</td></tr>
   <tr><td><code>common_fail2ban</code>, <code>common_monit</code>, <code>common_auditd</code>, <code>common_rkhunter</code>, <code>common_clamav</code></td><td>protection, surveillance, audit, recherche de rootkits et de virus</td></tr>
@@ -594,7 +594,7 @@ Les composants fournis avec K3s dont personne n'a besoin ici (Traefik, ServiceLB
 
 <div class="rolle">
 <p><strong><code>next_k3s_deploy</code></strong></p>
-<p><strong>Quoi&nbsp;:</strong> Tous les objets Kubernetes de l'application&nbsp;: namespace, secrets, ConfigMaps, deployments, services, ingress, CronJob, NetworkPolicies, politique d'images, Collabora, notify_push, synchronisation des apps.
+<p><strong>Quoi&nbsp;:</strong> Tous les objets Kubernetes de l'application&nbsp;: namespace, secrets, ConfigMaps, deployments, services, ingress, exécuteur cron (crontab de l’hôte), NetworkPolicies, politique d'images, Collabora, notify_push, synchronisation des apps.
 <strong>Pourquoi&nbsp;:</strong> Pour que l'application puisse être reconstruite à tout moment depuis le dépôt.</p>
 <p class="wie"><strong>Comment&nbsp;:</strong> un template et un fichier de tâches par composant, dans l'ordre des dépendances (<code>import_tasks</code>) → appliquer chacun avec le schéma d'application K8s → n'attendre les nouveaux pods que si quelque chose a changé → MariaDB/Redis sur l'hôte en tant que « services externes » (service sans sélecteur + endpoints vers l'IP de l'hôte).</p>
 </div>

@@ -383,18 +383,19 @@
               "Seit 5 min sind über 80 % der {{ nextcloud_fpm_max_children | default(12) }} PHP-FPM-Worker belegt – Last steigt (Meeting? Dashboard PHP-FPM).",
               "phpfpm_busy_pct",
           ),
-          # Nextcloud background jobs (CronJob nextcloud-cron, every 5 min;
-          # kube-state-metrics). No successful run for 30 min = cron.php
-          # hangs or fails; until 2026-12-02 only the admin overview said
-          # so (review K5). The update playbook suspends the CronJob - a
-          # long update can fire this once. Hosts without that CronJob have
-          # no such series -> no data -> OK.
+          # Nextcloud background jobs (cron.php every 5 min from the host
+          # crontab, /usr/local/sbin/nextcloud-cron, next_k3s_deploy; until
+          # 2026-12-04 a K8s CronJob). Every complete run writes the
+          # heartbeat nextcloud_cron. No run for 30 min = cron.php hangs or
+          # fails; until 2026-12-02 only the admin overview said so (review
+          # K5). A long update or restore can fire this once. Hosts without
+          # the heartbeat have no such series -> no data -> OK.
           make_rule(
               "alert-nextcloud-cron",
               "Nextcloud: Hintergrundjobs laufen nicht",
-              'time() - max(kube_cronjob_status_last_successful_time{namespace="nextcloud", cronjob="nextcloud-cron"})',
+              'time() - max(job_heartbeat_timestamp_seconds{task="nextcloud_cron"})',
               1800, "gt",
-              "cron.php ist seit über 30 Minuten nicht erfolgreich gelaufen (kubectl -n nextcloud get jobs; kubectl -n nextcloud logs job/<name>).",
+              "cron.php ist seit über 30 Minuten nicht erfolgreich gelaufen (journalctl -t nextcloud-cron; Pausendatei /run/nextcloud-cron.pause?).",
               "nextcloud_cron_age_s",
           ),
           # Heartbeats of the periodic jobs (heartbeat-mark, common_node_exporter):

@@ -35,7 +35,7 @@
   ansible.builtin.import_tasks: image_policy.yml
 - name: next_k3s_deploy | Ingress + TLS
   ansible.builtin.import_tasks: ingress.yml
-- name: next_k3s_deploy | Background-job CronJob
+- name: next_k3s_deploy | Background jobs (cron.php from the host crontab)
   ansible.builtin.import_tasks: cronjob.yml
 - name: next_k3s_deploy | Exporter NodePort Services
   ansible.builtin.import_tasks: exporters.yml

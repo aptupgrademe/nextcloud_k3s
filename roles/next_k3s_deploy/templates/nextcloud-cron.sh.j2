@@ -1,0 +1,42 @@
+#!/bin/bash
+# nextcloud-cron - managed by Ansible (next_k3s_deploy, cronjob.yml).
+# Runs Nextcloud's cron.php every 5 minutes (root crontab) inside the RUNNING
+# nextcloud-fpm container. Until 2026-12-04 a Kubernetes CronJob started a new
+# pod for every run; the pod start (sandbox, CNI, network policy, volumes) cost
+# so much CPU that status.php took up to ~1 s for the first seconds of every
+# 5-minute mark (p90 0.96 s against 0.05-0.08 s otherwise, analysis
+# 2026-12-04). An exec into the running container has none of that.
+#
+# Exit 0 only after a complete run; the crontab line then calls heartbeat-mark
+# (common_node_exporter) and the Grafana rule alert-nextcloud-cron watches the
+# age of that heartbeat. Output goes to the journal (journalctl -t nextcloud-cron),
+# never to cron mail.
+set -u -o pipefail
+log() { logger -t nextcloud-cron "$*"; }
+
+# scripts/nextcloud-restore.sh creates this file while it replaces code, data
+# and database, and removes it at the end (until 2026-12-04: CronJob suspend).
+if [ -e {{ nextcloud_cron_pause_file }} ]; then
+    log "paused ({{ nextcloud_cron_pause_file }} exists) - skipped"
+    exit 3
+fi
+
+# One run at a time (the CronJob had concurrencyPolicy: Forbid).
+exec 9>/run/nextcloud-cron.lock
+if ! flock -n 9; then
+    log "previous run still active - skipped"
+    exit 4
+fi
+
+# The inner timeout ends cron.php itself inside the container (a hung run
+# blocked every later one, review K5); the outer one only guards kubectl.
+# No ready pod (rollout, update, restore) = kubectl fails = no heartbeat;
+# the next run 5 minutes later tries again.
+timeout {{ (nextcloud_cron_deadline_seconds | int) + 120 }} \
+  /usr/local/bin/k3s kubectl --kubeconfig {{ k3s_kubeconfig }} exec -n nextcloud \
+    deployment/nextcloud -c nextcloud-fpm -- \
+    timeout {{ nextcloud_cron_deadline_seconds | int }} \
+    runuser -u www-data -- php -f /var/www/html/cron.php 2>&1 | logger -t nextcloud-cron
+rc=$?
+[ "$rc" -eq 0 ] || log "cron.php failed (exit $rc)"
+exit "$rc"

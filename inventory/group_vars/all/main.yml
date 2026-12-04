@@ -204,6 +204,13 @@ nextcloud_fpm_cpu_request: "250m"
 nextcloud_fpm_mem_limit:   "4Gi"
 nextcloud_fpm_cpu_limit:   "1500m"
 #
+# nginx sidecar in the same pod (static files, gzip, proxy to FPM). 500m was
+# throttled in 8-12 % of all CFS periods on both production hosts - exactly
+# during preview bursts (one browser loading a gallery), analysis 2026-12-04.
+# A limit is a ceiling, not a reservation: raising it only lets nginx borrow
+# idle cores during a burst. Hosts override it in host_vars.
+nextcloud_nginx_cpu_limit: "500m"
+#
 # Collabora container. Concurrent-document capacity is bounded mainly by memory
 # (~150-200 MB per open document): the 3Gi default comfortably serves ~12
 # simultaneous editors, the realistic ceiling here (151 users total, far fewer

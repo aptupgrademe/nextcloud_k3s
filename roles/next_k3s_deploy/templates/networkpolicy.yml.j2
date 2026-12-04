@@ -190,8 +190,10 @@ spec:
 {% if nextcloud_egress_policy_enabled | bool %}
 {{ nextcloud_egress() }}
 ---
-# The cron pods (label app: nextcloud-cron, cronjob.yml.j2) run the same PHP
-# code with the same volumes - same egress, and no ingress at all.
+# The one-off maintenance Jobs (label app: nextcloud-cron,
+# nextcloud-maintenance-job.yml.j2) run the same PHP code with the same
+# volumes - same egress, and no ingress at all. cron.php itself runs inside
+# the Nextcloud pod since 2026-12-04 (cronjob.yml) and has nextcloud-netpol.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
