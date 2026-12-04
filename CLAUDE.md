@@ -96,6 +96,9 @@ and in the README. This file only points the way and lists the traps.
   fstab with `state: present`; read mounts from `/proc/1/mountinfo`.
 - **`/tmp` is on disk and `noexec`** on the hosts; it is not emptied by a
   reboot. Clean up downloads/extractions yourself; run scripts from stdin.
+- **No `%` in a crontab command** (`ansible.builtin.cron` `job:`): cron turns it into a newline and
+  feeds the rest to stdin. The inline AIDE check with `printf '%s\n'` was cut off there and no AIDE
+  check ran on any host from 2026-12-02 until 2026-12-04 - put such logic in a script.
 - **`PrivateTmp=yes` and `TemporaryFileSystem=/tmp` must not be combined** –
   the private disk directory wins and the tmpfs is silently ignored.
 - **`systemd-run -p User=<uid>` needs a passwd entry** for that uid, or the unit dies with

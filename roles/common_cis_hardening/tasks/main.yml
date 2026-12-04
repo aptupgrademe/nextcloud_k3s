@@ -178,15 +178,36 @@
     group: root
     mode: "0700"
 
+# A script, not an inline crontab command: cron turns every unescaped "%" of
+# a command line into a newline and feeds the rest to stdin. The inline
+# version of 2026-12-01 (printf '%s\n' ...) was cut off there - the shell got
+# "printf '" and a syntax error, so from 2026-12-02 no AIDE check ran on any
+# host, last-check.txt was never written and the heartbeat aide_check went
+# stale (found 2026-12-04 by the verify report).
+- name: CIS | Daily AIDE integrity check script
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/aide-daily-check
+    owner: root
+    group: root
+    mode: "0750"
+    content: |
+      #!/bin/bash
+      # aide-daily-check - managed by Ansible (common_cis_hardening)
+      # Daily AIDE check: keeps the report for the 04:00 refresh, mails
+      # differences, then writes the heartbeat (the check ran, whatever it found).
+      OUT=$({{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1)
+      rc=$?
+      printf '%s\n' "$OUT" > /var/lib/aide/reports/last-check.txt
+      if [ "$rc" -ne 0 ]; then
+          printf '%s\n' "$OUT" | /usr/local/sbin/night-mail -s "[$(hostname -f)] AIDE found file integrity changes" {{ aide_mail }}
+      fi
+      /usr/local/sbin/heartbeat-mark aide_check 108000
+
 - name: CIS | Schedule daily AIDE integrity check
   ansible.builtin.cron:
     name: "AIDE integrity check"
     special_time: daily
-    job: >-
-      OUT=$({{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1); rc=$?;
-      printf '%s\n' "$OUT" > /var/lib/aide/reports/last-check.txt;
-      [ $rc -ne 0 ] && echo "$OUT" | /usr/local/sbin/night-mail -s "[$(hostname -f)] AIDE found file integrity changes" {{ aide_mail }};
-      /usr/local/sbin/heartbeat-mark aide_check 108000
+    job: /usr/local/sbin/aide-daily-check
     user: root
 
 # common_aide_refresh (end of playbook) only re-baselines when an Ansible
