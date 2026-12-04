@@ -19,13 +19,13 @@
 # =============================================================================
 
 # --- Kubernetes platform ------------------------------------------------------
-k3s_version:                 "v1.37.2+k3s1"   # github.com/k3s-io/k3s/releases
-k3s_sha256:                  "265b3ee6a3198ef14033c63ef46cbb32370d83795199fb6d1b01f21575eddbda"   # binary "k3s", sha256sum-amd64.txt
+k3s_version:                 "v1.37.3+k3s1"   # github.com/k3s-io/k3s/releases
+k3s_sha256:                  "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c"   # binary "k3s", sha256sum-amd64.txt
 k3s_install_sh_sha256:       "ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"   # install.sh at the tag
 helm_version:                "v4.3.2"         # github.com/helm/helm/releases
 helm_sha256:                 "d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983"   # helm-<v>-linux-amd64.tar.gz
-helm_diff_version:           "3.15.15"        # github.com/databus23/helm-diff/releases + checksum below
-helm_diff_sha256:            "504e99410611daa70702362e1b10dc74929df8a912cb3f6b5d21d1ee9d0cb7d9"
+helm_diff_version:           "3.15.16"        # github.com/databus23/helm-diff/releases + checksum below
+helm_diff_sha256:            "41396f43a9cbd78831d72cd28f30e828a2d8f158d0c9c1acacfe1bafbaeb703f"
 ingress_nginx_chart_version: "2.9.1"          # F5 nginx-ingress chart, helm.nginx.com/stable index.yaml
 cert_manager_chart_version:  "1.21.3"         # charts.jetstack.io index.yaml (listed there as v1.21.3)
 kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0"  # github.com/kubernetes/kube-state-metrics/releases
@@ -63,12 +63,12 @@ prometheus_version:            "3.16.0"   # github.com/prometheus/prometheus/rel
 prometheus_sha256:             "68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34"
 mysqld_exporter_version:       "0.21.0"   # host MariaDB of the Nextcloud servers
 mysqld_exporter_sha256:        "dc38d4173ab07d1e2ec8699a3957d29d31c0b9619822cc3a451771c468f704c7"
-redis_exporter_version:        "1.97.0"   # host Valkey/Redis of the Nextcloud servers (since 2026-11-23; 1.98.0 of 2026-11-21 after two weeks)
-redis_exporter_sha256:         "492b849dfb359b619115b8f4d122eb59d1d8e666e366fbdeb9b5848732551557"
+redis_exporter_version:        "1.99.0"   # host Valkey/Redis of the Nextcloud servers (since 2026-12-04, see notes)
+redis_exporter_sha256:         "93c7949cb06ea7075cb3b67a8c60937848063d0c9f2ab0521857e44720735ac7"
 loki_version:                  "3.7.11"   # rpm.grafana.com (common_loki); github.com/grafana/loki/releases
 alloy_version:                 "1.22.0"   # rpm.grafana.com (common_loki); github.com/grafana/alloy/releases
-trivy_version:                 "0.76.2"   # github.com/aquasecurity/trivy/releases (common_trivy) - see notes
-trivy_sha256:                  "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"   # trivy_<v>_Linux-64bit.tar.gz, from trivy_<v>_checksums.txt
+trivy_version:                 "0.77.0"   # github.com/aquasecurity/trivy/releases (common_trivy) - see notes
+trivy_sha256:                  "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"   # trivy_<v>_Linux-64bit.tar.gz, from trivy_<v>_checksums.txt
 nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the Nextcloud hosts (10.11 until 2026-11-23)
 
 
@@ -79,6 +79,12 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 # k3s_version
 #   common_k3s compares this with the installed version and upgrades in place
 #   (binary swap + service restart) if they differ.
+#   2026-12-04 v1.37.2+k3s1 -> v1.37.3+k3s1 (patch: Kubernetes 1.37.3, CoreDNS,
+#   metrics-server, Klipper and Go bumps, supervisor IdleTimeout; no breaking
+#   notes; install.sh unchanged). Released 2026-12-02: the two-week rule was
+#   waived ONCE on the owner's request (with helm-diff 3.15.16, trivy 0.77.0,
+#   redis_exporter 1.99.0 in the same commit); every sha256 matched the
+#   release's own list (helm-diff has none - computed from the download).
 #   2026-11-16 v1.37.1+k3s1 -> v1.37.2+k3s1 (patch: Kubernetes 1.37.2,
 #   containerd 2.3.7, flannel 0.28.10, kube-router 2.11.1, Go/x/net bumps;
 #   no breaking notes). Roll out host by host.
@@ -144,6 +150,9 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   semodule -DB, node_scrape_collector_success).
 #
 # trivy_version
+#   2026-12-04 0.76.2 -> 0.77.0 (released 2026-12-01, 3 days old: the two-week
+#   rule waived once on the owner's request, see k3s_version; sha256 matched
+#   trivy_0.77.0_checksums.txt).
 #   2026-11-20 0.76.1 -> 0.76.2 (released 2026-11-05, 15 days old); sha256
 #   from trivy_0.76.2_checksums.txt, matched against the downloaded tarball.
 #   2026-11-16 0.76.2 held back by the two-week rule - allowed from 2026-11-19.
