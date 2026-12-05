@@ -577,7 +577,7 @@ The task-by-task version is the comment at the top of each file under <code>role
 <div class="rolle">
 <p><strong><code>common_k3s</code></strong></p>
 <p><strong>What:</strong> K3s, Helm with the helm-diff plugin, cert-manager (Let's Encrypt) and the F5 nginx ingress.
-The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage) are switched off.
+The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage and, since v1.37.3, the gateway-api-crd chart, whose install job looped endlessly) are switched off.
 <strong>Why:</strong> This is the platform Nextcloud runs on. What does not run cannot be attacked.</p>
 <p class="wie"><strong>How:</strong> read the installed version (<code>register</code>) → download the binary only if it differs from <code>k3s_version</code> (<code>get_url force: true … when</code>, <code>notify</code>) → restart right away (<code>flush_handlers</code>) → wait until the API answers (<code>until</code>) → Helm the same way → download helm-diff only if the version differs from <code>helm_diff_version</code> (checksum in <code>get_url</code>) → install the charts (<code>kubernetes.core.helm</code> only changes something on a different chart version or different values).</p>
 </div>

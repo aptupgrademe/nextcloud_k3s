@@ -232,6 +232,13 @@
         # all data lives in hostPath directories - so it ran for nothing
         # (checked 2026-10-14: 0 PVCs, 0 PVs on all three hosts).
         - local-storage
+        # gateway-api-crd = HelmChart bundled since v1.37.3. Its install job
+        # failed in an endless loop on both hosts (helm: "forceConflicts
+        # enabled when serverSideApply disabled", yet exit 0): a new pod every
+        # ~15 s, k3s server at ~100 % CPU, load 5 instead of 1.2, journal x20
+        # (found 2026-12-05). Nothing here uses the Gateway API (ingress is
+        # nginx-ingress), so the chart is not wanted anyway.
+        - gateway-api-crd
       flannel-backend: vxlan
       write-kubeconfig-mode: "0600"
       # containerd with SELinux support: every pod runs as container_t with

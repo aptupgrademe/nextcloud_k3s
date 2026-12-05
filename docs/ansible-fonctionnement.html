@@ -580,7 +580,7 @@ La version détaillée, tâche par tâche, se trouve en commentaire en tête de 
 <div class="rolle">
 <p><strong><code>common_k3s</code></strong></p>
 <p><strong>Quoi&nbsp;:</strong> K3s, Helm avec le plugin helm-diff, cert-manager (Let's Encrypt) et l'ingress F5 nginx.
-Les composants fournis avec K3s dont personne n'a besoin ici (Traefik, ServiceLB, local-storage) sont désactivés.
+Les composants fournis avec K3s dont personne n'a besoin ici (Traefik, ServiceLB, local-storage et, depuis la v1.37.3, le chart gateway-api-crd, dont le job d'installation tournait en boucle sans fin) sont désactivés.
 <strong>Pourquoi&nbsp;:</strong> C'est la plateforme sur laquelle tourne Nextcloud. Ce qui ne tourne pas ne peut pas être attaqué.</p>
 <p class="wie"><strong>Comment&nbsp;:</strong> lire la version installée (<code>register</code>) → ne télécharger le binaire que s'il diffère de <code>k3s_version</code> (<code>get_url force: true … when</code>, <code>notify</code>) → redémarrer tout de suite (<code>flush_handlers</code>) → attendre que l'API réponde (<code>until</code>) → Helm de la même façon → ne télécharger helm-diff que si la version diffère de <code>helm_diff_version</code> (somme de contrôle dans <code>get_url</code>) → installer les charts (<code>kubernetes.core.helm</code> ne modifie qu'en cas d'autre version de chart ou d'autres valeurs).</p>
 </div>

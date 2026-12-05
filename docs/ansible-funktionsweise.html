@@ -578,7 +578,7 @@ Ausführlicher, Task für Task, steht es als Kommentar am Anfang jeder Datei unt
 <div class="rolle">
 <p><strong><code>common_k3s</code></strong></p>
 <p><strong>Was:</strong> K3s, Helm samt Plugin helm-diff, cert-manager (Let's Encrypt) und der F5-nginx-Ingress.
-Die mitgelieferten K3s-Bausteine, die hier keiner braucht (Traefik, ServiceLB, local-storage), sind abgeschaltet.
+Die mitgelieferten K3s-Bausteine, die hier keiner braucht (Traefik, ServiceLB, local-storage und seit v1.37.3 das Chart gateway-api-crd, dessen Installationsjob in einer Endlosschleife hing), sind abgeschaltet.
 <strong>Warum:</strong> Das ist die Plattform, auf der Nextcloud läuft. Was nicht läuft, kann auch nicht angegriffen werden.</p>
 <p class="wie"><strong>Wie:</strong> installierte Version lesen (<code>register</code>) → Binary nur laden, wenn sie von <code>k3s_version</code> abweicht (<code>get_url force: true … when</code>, <code>notify</code>) → Neustart sofort (<code>flush_handlers</code>) → warten, bis die API antwortet (<code>until</code>) → Helm genauso → helm-diff nur laden, wenn die Version von <code>helm_diff_version</code> abweicht (Prüfsumme in <code>get_url</code>) → Charts installieren (<code>kubernetes.core.helm</code> ändert nur bei anderer Chart-Version oder anderen Werten).</p>
 </div>

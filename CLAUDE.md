@@ -144,6 +144,11 @@ and in the README. This file only points the way and lists the traps.
   HTTP/2 is not affected. Upstream fixes it only with `quic_bpf`, so HTTP/3 stays off
   on all hosts (the switch `ingress_http3_enabled` remains). Test with several
   client stacks and many runs: 8 clean downloads proved nothing, and my first suspect (the client) was wrong.
+- **A K3s patch release can bring new bundled charts.** v1.37.3 added `gateway-api-crd`, whose
+  helm-install job failed in an endless loop (exit 0, a new pod every ~15 s, k3s server ~100 % CPU,
+  load 5 instead of 1.2) - unnoticed by all checks until a manual health check two hours later
+  (2026-12-05). Now in the `disable` list. After every K3s upgrade:
+  `ls /var/lib/rancher/k3s/server/manifests/` and `kubectl get pods -n kube-system | grep helm-install`.
 - In PromQL, `sum` over a container name adds old and new pods during a rollout
   – aggregate `by (pod)`.
 - **A changed ServiceAccount recreates the ingress DaemonSet pod** (hostNetwork, one per host):
