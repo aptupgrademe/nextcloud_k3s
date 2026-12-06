@@ -14,6 +14,12 @@ logfile        /var/log/msmtp.log
 # accepted it, so the same setting just makes both stacks behave alike.
 allow_from_override off
 set_from_header     on
+# Local recipients ("root" from crond, any name without a domain) are looked up
+# here: "default" maps every one of them to the admin address. Without it the
+# relay answered 501 "recipient address root not accepted" and every cron job's
+# output was lost - three nights of a broken AIDE check said nothing (found
+# 2026-12-05, health check B3).
+aliases             /etc/msmtp-aliases
 
 account        default
 host           {{ msmtp_host }}

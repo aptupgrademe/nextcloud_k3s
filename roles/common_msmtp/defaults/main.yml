@@ -12,6 +12,10 @@ msmtp_from:     "{{ mail_from_address }}@{{ mail_domain }}"
 msmtp_user:     "{{ mail_smtpname }}"
 msmtp_password: "{{ mail_smtppassword }}"
 
+# Where mail to a local name ("root", crond's job output) goes - see
+# templates/msmtp-aliases.j2. The relay rejects bare local names with 501.
+msmtp_alias_default: "{{ email }}"
+
 # Night digest (owner decision 2026-12-03: fewer nightly mails). The nightly jobs
 # (AIDE, rkhunter, updates, ClamAV, integrity check, Trivy) send through
 # /usr/local/sbin/night-mail. Inside the window it spools the message instead of
