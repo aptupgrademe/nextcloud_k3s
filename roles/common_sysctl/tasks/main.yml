@@ -6,8 +6,9 @@
 #          across reboots.
 # =============================================================================
 #
-# Also deploys the CIS network hardening sysctls (98-cis-hardening.conf) and
-# sets Transparent Huge Pages to madvise.
+# Also deploys the CIS network hardening sysctls (98-cis-hardening.conf),
+# sets Transparent Huge Pages to madvise, removes the provider image's hourly
+# drop_caches/fstrim scripts and enables the weekly fstrim.timer.
 #
 # How it works: files in /etc/sysctl.d/ are read at boot (persistent);
 # "sysctl --system" applies them now. A file in /etc/modules-load.d/ loads
@@ -159,3 +160,27 @@
     path: /etc/default/grub
     regexp: '^(GRUB_CMDLINE_LINUX="(?![^"]*\bpsi=1\b)[^"]*?)\s*"'
     replace: '\1 psi=1"'
+
+
+# -----------------------------------------------------------------------------
+# Leftovers of the provider image: hourly drop_caches and fstrim
+# -----------------------------------------------------------------------------
+# The provider image put two scripts into /etc/cron.hourly on both production
+# hosts (not from a package, not from this repo): "free" runs
+# "echo 1 > /proc/sys/vm/drop_caches" and threw away 5-6 GB of page cache every
+# hour (user files, previews, the k3s kine database, Prometheus/Loki blocks were
+# read from disk again), "fstrim" trimmed / every hour. Found 2026-12-05 (health
+# check B2). The weekly fstrim.timer of util-linux is enough for the trim.
+- name: Sysctl | Remove the provider's hourly drop_caches and fstrim scripts
+  ansible.builtin.file:
+    path: "/etc/cron.hourly/{{ item }}"
+    state: absent
+  loop:
+    - free
+    - fstrim
+
+- name: Sysctl | Weekly TRIM through fstrim.timer
+  ansible.builtin.systemd_service:
+    name: fstrim.timer
+    enabled: true
+    state: started
