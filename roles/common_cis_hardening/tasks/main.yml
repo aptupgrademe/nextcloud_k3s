@@ -194,14 +194,18 @@
       #!/bin/bash
       # aide-daily-check - managed by Ansible (common_cis_hardening)
       # Daily AIDE check: keeps the report for the 04:00 refresh, mails
-      # differences, then writes the heartbeat (the check ran, whatever it found).
+      # differences, then writes the heartbeat - only if the check ran to its end:
+      # rc 0-7 = changes found (bit mask), 14 and up = AIDE errors (no or broken
+      # database, config), 124/137 = killed by the time limit (health check B4).
       OUT=$({{ aide_timeout_prefix }}nice -n 10 /usr/sbin/aide --check --workers=$(nproc) 2>&1)
       rc=$?
       printf '%s\n' "$OUT" > /var/lib/aide/reports/last-check.txt
       if [ "$rc" -ne 0 ]; then
           printf '%s\n' "$OUT" | /usr/local/sbin/night-mail -s "[$(hostname -f)] AIDE found file integrity changes" {{ aide_mail }}
       fi
-      /usr/local/sbin/heartbeat-mark aide_check 108000
+      if [ "$rc" -lt 14 ]; then
+          /usr/local/sbin/heartbeat-mark aide_check 108000
+      fi
 
 - name: CIS | Schedule daily AIDE integrity check
   ansible.builtin.cron:

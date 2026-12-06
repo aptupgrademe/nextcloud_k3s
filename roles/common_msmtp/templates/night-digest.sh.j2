@@ -11,7 +11,12 @@ shopt -s nullglob
 files=("$SPOOL"/*.msg)
 set -- "${files[@]}"   # count via $# (a hash right after a brace would start a Jinja comment)
 n=$#
-[ "$n" -eq 0 ] && exit 0
+# Heartbeat night_digest (health check B5, 2026-12-06): a quiet night and a
+# broken digest looked the same. Written on a quiet night and after a sent mail.
+if [ "$n" -eq 0 ]; then
+    /usr/local/sbin/heartbeat-mark night_digest 108000
+    exit 0
+fi
 host=$(hostname -f)
 subjects=$(for f in "${files[@]}"; do sed -n '1s/^Subject: \(\[[^]]*\] *\)\{0,1\}//p' "$f"; done)
 topics=$(printf '%s\n' "$subjects" | grep -o -i -E 'AIDE|rkhunter|ClamAV|integrity|apps outside|vendor repository|services restarted|reboot|Trivy' \
@@ -28,4 +33,4 @@ topics=$(printf '%s\n' "$subjects" | grep -o -i -E 'AIDE|rkhunter|ClamAV|integri
         tail -n +5 "$f" | head -n "$MAX_LINES"
         [ "$lines" -gt "$MAX_LINES" ] && echo "[... $((lines - MAX_LINES)) more lines cut; the full reports stay on the host]"
     done
-} | /usr/bin/mail -s "[$host] Night report: $n message(s)${topics:+ ($topics)}" "$TO" && rm -f "${files[@]}"
+} | /usr/bin/mail -s "[$host] Night report: $n message(s)${topics:+ ($topics)}" "$TO" && rm -f "${files[@]}" && /usr/local/sbin/heartbeat-mark night_digest 108000

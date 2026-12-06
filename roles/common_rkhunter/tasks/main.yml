@@ -90,16 +90,44 @@
 # Runs at 03:15 every night; output only on warnings (--report-warnings-only)
 # If mail is configured the OS MTA forwards cron output to root/rkhunter_mail.
 # -----------------------------------------------------------------------------
+# The heartbeat proves a finished scan, not only a started cron line: with
+# "rkhunter ...; heartbeat-mark" it was written even when rkhunter was missing
+# or died at once (health check B4, 2026-12-05). rkhunter exits 1 on warnings,
+# so rc 0 and 1 count, and the log (APPEND_LOG=1) must have a new "End date"
+# line written by this run.
+- name: rkhunter | Daily scan script
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/rkhunter-daily
+    owner: root
+    group: root
+    mode: "0750"
+    content: |
+      #!/bin/bash
+      # rkhunter-daily - managed by Ansible (common_rkhunter)
+      # Nightly rkhunter scan; heartbeat only if the scan really finished.
+      LOG=/var/log/rkhunter/rkhunter.log
+      before=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
+      /usr/bin/rkhunter --check --cronjob --report-warnings-only --nocolors >/dev/null
+      rc=$?
+      after=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
+      [ "$after" -lt "$before" ] && before=0   # log rotated meanwhile: read it all
+      if [ "$rc" -le 1 ] && tail -c +"$((before + 1))" "$LOG" | grep -q 'Info: End date is'; then
+          /usr/local/sbin/heartbeat-mark rkhunter 108000
+      else
+          echo "rkhunter-daily: scan did not finish (rc $rc), no heartbeat" >&2
+          exit 1
+      fi
+
 - name: rkhunter | Configure daily cron scan
   ansible.builtin.cron:
     name: "rkhunter daily scan"
     hour: "3"
     minute: "15"
-    # heartbeat-mark (common_node_exporter) after the scan, whatever its exit code.
+    # heartbeat-mark (common_node_exporter) inside the script, only after a finished scan.
     # stdout goes to /dev/null: rkhunter mails its warnings itself (MAIL-ON-WARNING),
     # and cron mailed the same warnings a second time to root (found 2026-12-03:
     # every warning arrived twice). Errors on stderr still reach cron mail.
-    job: "/usr/bin/rkhunter --check --cronjob --report-warnings-only --nocolors >/dev/null; /usr/local/sbin/heartbeat-mark rkhunter 108000"
+    job: /usr/local/sbin/rkhunter-daily
     user: root
 
 # The EPEL package ships its own /etc/cron.daily/rkhunter, so every host ran

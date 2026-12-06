@@ -131,12 +131,15 @@
     group: root
     mode: "0750"
 
+# "&&": the script exits 0 when nothing was to do or every restart worked, and
+# non-zero when a restart failed - then the heartbeat stays old and alerts too
+# (it was ";" until 2026-12-06, health check B4).
 - name: dnf-automatic | Restart services with replaced code at 03:45
   ansible.builtin.cron:
     name: "restart services after updates"
     hour: "3"
     minute: "45"
-    job: "/usr/local/sbin/restart-updated-services {{ dnf_automatic_reboot_mail }}; /usr/local/sbin/heartbeat-mark restart_services 108000"
+    job: "/usr/local/sbin/restart-updated-services {{ dnf_automatic_reboot_mail }} && /usr/local/sbin/heartbeat-mark restart_services 108000"
     user: root
 
 # -----------------------------------------------------------------------------
