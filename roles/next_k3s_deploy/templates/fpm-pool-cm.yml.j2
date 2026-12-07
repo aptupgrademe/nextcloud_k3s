@@ -11,6 +11,13 @@ data:
     [www]
     ; --- Monitoring ---
     pm.status_path = /fpm-status
+    ; No FPM access log: it only repeated the nginx container's log of the same
+    ; pod with less detail (no client, no size), and more than half of it was
+    ; the exporter polling /fpm-status every 15 s (~410 lines an hour, found
+    ; 2026-12-07). access.suppress_path[] does not help there: php-fpm never
+    ; suppresses requests with a query string, and the exporter asks for
+    ; /fpm-status?json&full. FPM errors and the slowlog are not affected.
+    access.log = /dev/null
     slowlog = /proc/1/fd/2
     request_slowlog_timeout = 5s
     ; Log the "executing too slow" line, but no stack trace: the trace needs
