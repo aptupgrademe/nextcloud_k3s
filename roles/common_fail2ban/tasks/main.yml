@@ -138,6 +138,9 @@
         [Service]
         Type=oneshot
         ExecStart=/usr/local/sbin/fail2ban-ingress-logwatch
+        # Runs every 2 min: without this, systemd logs Starting/Finished/Deactivated
+        # (~2200 info lines a day). Failures (warning/err) and logger notices stay.
+        LogLevelMax=notice
     - name: fail2ban-ingress-logwatch.timer
       content: |
         # Managed by Ansible (role common_fail2ban) - do not edit

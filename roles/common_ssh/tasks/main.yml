@@ -308,6 +308,9 @@
         [Service]
         Type=oneshot
         ExecStart=/usr/local/sbin/ssh-login-alert
+        # Runs every 2 min: without this, systemd logs Starting/Finished/Deactivated
+        # (~2200 info lines a day). Failures (warning/err) and logger notices stay.
+        LogLevelMax=notice
     - name: ssh-login-alert.timer
       content: |
         # Managed by Ansible (role common_ssh) - do not edit
