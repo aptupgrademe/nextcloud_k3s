@@ -105,6 +105,13 @@ and in the README. This file only points the way and lists the traps.
   `217/USER` before the program starts (ClamAV as uid 33, found 2026-12-02 on test: the nightly
   scan had never run). In such sandboxed units `--pipe` and file descriptors delivered no output;
   log to the journal of a uniquely named unit and read it with `journalctl _SYSTEMD_UNIT=`.
+- **`InaccessiblePaths=` cannot cover `/etc/shadow` or `/etc/gshadow`**: SELinux denies systemd the
+  mount over `shadow_t`, and the unit dies at step NAMESPACE before the program starts. Known since the
+  Alloy sandbox in nextcloud_k3s, but only as a comment there, so the blog's visitor-stats unit got the
+  same list on 2026-12-01 and did not run from 2026-12-03 to 2026-12-07. Its `ExecStartPost=` heartbeat
+  also ran as the unit's non-root `User=` and could not write the textfile directory - such posts
+  need the `+` prefix. Rule: **after every sandbox or `User=` change, start the unit once for real**
+  (`systemctl start`, then check the result and the heartbeat) - `--check` and `daemon-reload` prove nothing.
 - **Check mode cannot see what a real run creates first** (a key file, a download directory, a
   system user): the first `--check` of a change can fail there although the real run is fine.
   Compare with the test host's real run before treating it as a bug.
