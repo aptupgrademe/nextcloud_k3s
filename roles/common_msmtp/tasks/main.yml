@@ -30,6 +30,18 @@
     name: msmtp
     state: present
 
+# fail2ban-sendmail requires an MTA; if fail2ban is installed before msmtp, dnf
+# picks one itself: esmtp on EL9 (Nextcloud hosts), exim on EL10 (blog hosts).
+# Neither is used (found 2026-12-07): /usr/sbin/sendmail points to msmtp, exim
+# was disabled without a listener and only ran its daily exim-tidydb cron job.
+# msmtp satisfies the requirement too, so removing them keeps fail2ban-sendmail.
+- name: msmtp | Remove MTAs dnf pulled in for fail2ban-sendmail (msmtp provides sendmail)
+  ansible.builtin.package:
+    name:
+      - exim
+      - esmtp
+    state: absent
+
 
 # -----------------------------------------------------------------------------
 # Configuration  (owner root, mode 0600 – contains plaintext password)
