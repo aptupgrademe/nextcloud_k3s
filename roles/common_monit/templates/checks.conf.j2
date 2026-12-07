@@ -53,6 +53,19 @@ check program firewall with path "/usr/local/sbin/monit-check-firewall.sh"
 check program k3s_pods with path "/usr/local/sbin/monit-check-pods.sh"
     if status != 0 then alert
 
+# --- K3s datastore (SQLite/kine) growing ---
+# A helm-install job in an endless loop (v1.37.3, 2026-12-05) wrote a new
+# revision every ~15 s; kine compacts the rows, but SQLite never shrinks the
+# file, so it grew to 220-340 MB plus a WAL of the same size and k3s logged
+# slow SQL (found 2026-12-07; VACUUM brought both hosts to ~25 MB + WAL).
+# The WAL keeps its high-water mark, so a large WAL also shows a past burst.
+# First find the cause (kubectl get pods -A, helm-install jobs), then: stop k3s,
+# back up the db directory, PRAGMA wal_checkpoint(TRUNCATE) + VACUUM, start k3s.
+check file k3s_db with path /var/lib/rancher/k3s/server/db/state.db
+    if size > 150 MB then alert
+check file k3s_db_wal with path /var/lib/rancher/k3s/server/db/state.db-wal
+    if size > 200 MB then alert
+
 # --- fail2ban jails actually watching a file, not just "running" ---
 # The pod-log path contains the ingress pod's UID and changes on every pod
 # restart, but fail2ban resolves the glob only at start - so a restart leaves
