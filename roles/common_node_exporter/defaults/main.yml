@@ -4,8 +4,10 @@
 
 # systemd services of periodic jobs that report a heartbeat (tasks/main.yml).
 # max_age: about twice the interval, so one late run is not an alert.
-# sandboxed: the unit has ProtectSystem=strict - the drop-in then also opens
-# the textfile directory, or heartbeat-mark fails on a read-only file system.
+# sandboxed: the unit runs sandboxed (ProtectSystem=strict, a non-root User=)
+# - its heartbeat then runs with "+" as root outside the sandbox. Opening the
+# textfile directory (ReadWritePaths, until 2026-12-07) was not enough once
+# visitor-stats ran as its own user: mktemp got "Permission denied".
 heartbeat_units:
   - {unit: ssh-login-alert.service,           task: ssh_login_alert,   max_age: 900}
   - {unit: fail2ban-ingress-logwatch.service, task: f2b_logwatch,      max_age: 900}

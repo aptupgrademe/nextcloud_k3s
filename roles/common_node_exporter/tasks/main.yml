@@ -213,10 +213,13 @@
     content: |
       # Managed by Ansible (common_node_exporter): heartbeat after a successful run
       [Service]
-      ExecStartPost=/usr/local/sbin/heartbeat-mark {{ item.task }} {{ item.max_age }}
       {% if item.sandboxed | default(false) %}
-      # ExecStartPost runs inside the unit's ProtectSystem=strict sandbox
-      ReadWritePaths=/var/lib/node_exporter/textfile
+      # "+": heartbeat-mark runs as root outside the unit's sandbox. The job
+      # itself runs as an unprivileged user under ProtectSystem=strict, and
+      # ExecStartPost inherits both - the textfile directory is root-only.
+      ExecStartPost=+/usr/local/sbin/heartbeat-mark {{ item.task }} {{ item.max_age }}
+      {% else %}
+      ExecStartPost=/usr/local/sbin/heartbeat-mark {{ item.task }} {{ item.max_age }}
       {% endif %}
   loop: "{{ heartbeat_units_active }}"
   loop_control:
