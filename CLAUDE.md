@@ -63,6 +63,10 @@ and in the README. This file only points the way and lists the traps.
   `homelab_redis_nnp` (`init_nnp_daemon_domain`). Many sandbox options
   (`SystemCallFilter`, `MemoryDenyWriteExecute`, `RestrictNamespaces`, …)
   **imply** NNP – leaving `NoNewPrivileges` out does not help.
+- **A program can have a different domain from a service than from your shell.** msmtp from an SSH
+  session stays unconfined; from a systemd unit or cron job it changes to `sendmail_t`, which may not
+  write `var_log_t` - the mail went out, only the log line was denied (found 2026-12-08). Test such
+  paths from the real context (`systemd-run --wait`, `runcon ... system_cronjob_t`), not by hand.
 - **After every unit/sandbox change: `ps -eZ | grep <daemon>`**, not only
   `systemctl status`. A daemon can be "active (running)" in the wrong domain.
 - **K3s only confines pods with `selinux: true` and `k3s-selinux`**, and the

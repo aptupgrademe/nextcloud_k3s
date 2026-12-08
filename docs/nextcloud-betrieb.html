@@ -1229,6 +1229,35 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   </div>
 </div>
 
+<h3>Welche Mail wann kommt</h3>
+<p>Alle Mails gehen an die Admin-Adresse; die Zeiten sind Ortszeit der Server (Europe/Berlin). Was die Nachtjobs zwischen 23:00 und 06:30 melden, sammelt <code>night-mail</code> und schickt um 06:30 als <strong>eine</strong> Mail „Night report“ pro Server. Derselbe Job außerhalb des Fensters (etwa von Hand gestartet) mailt sofort. Die meisten Jobs mailen nur bei einem Befund: keine Mail heißt also nicht „lief“. Ob ein Job gelaufen ist, zeigen die Heartbeats (Grafana-Regel „Regelmäßiger Job meldet sich nicht“), Monits Prüfung <code>failed_units</code> und der Block STILL OPEN im Night report.</p>
+<p><strong>Jederzeit, sofort:</strong></p>
+<table>
+  <tr><th>Zeit</th><th>Absender</th><th>Mail kommt, wenn …</th><th>Zustellung</th></tr>
+  <tr><td>alle 2 min</td><td><code>ssh-login-alert</code></td><td>ein SSH-Login von einer Adresse außerhalb der Allowlist kam</td><td>sofort</td></tr>
+  <tr><td>alle 10 min</td><td><code>auditd-notify</code></td><td>ein Audit-Ereignis mit kritischem Schlüssel aufgezeichnet wurde</td><td>sofort, auch nachts</td></tr>
+  <tr><td>alle 2 min</td><td>Monit</td><td>ein Dienst ausfällt oder sich erholt, eine systemd-Unit im Zustand failed ist, Platte/RAM/Last über der Grenze liegen, Firewall, fail2ban-Sets oder Pods auffällig sind, ein Zertifikat weniger als 21 Tage gilt, das letzte Backup älter als 3 Tage ist oder msmtp einen Zustellfehler protokolliert</td><td>sofort; je eine Mail bei Fehler und bei Erholung</td></tr>
+  <tr><td>laufend</td><td>Grafana (Prometheus- und Loki-Regeln)</td><td>eine Alarmregel auslöst: Platte, Speicher, Container, PHP-FPM, Hintergrundjobs, überfälliger Heartbeat, Trivy-Scan, SELinux-AVC, OOM-Kill, fehlende Logs …</td><td>nach 30 s; Wiederholung alle 4 h, solange aktiv; Entwarnung („Resolved“)</td></tr>
+  <tr><td>einmal pro Woche</td><td>Grafana, „Lebenszeichen: Mailweg Grafana“</td><td>immer, mit Absicht. Bleibt sie von einem Server aus, ist dessen Mailweg gestört</td><td>sofort</td></tr>
+  <tr><td>nach jedem Playbook-Lauf</td><td>Verify (<code>nextcloud_verify</code>)</td><td>immer: „Nextcloud deployment: OK (39/39)“ oder WARNING</td><td>sofort</td></tr>
+</table>
+<p><strong>Nachts, gesammelt im Night report um 06:30:</strong></p>
+<table>
+  <tr><th>Zeit</th><th>Absender</th><th>Mail kommt, wenn …</th><th>Zustellung</th></tr>
+  <tr><td>00:00</td><td>AIDE-Prüfung</td><td>Dateien sich geändert haben</td><td>Night report</td></tr>
+  <tr><td>01:00</td><td>dnf-automatic (Sicherheitsupdates)</td><td>nie; das Protokoll steht im Journal</td><td>–</td></tr>
+  <tr><td>02:15</td><td><code>update-vendor-repos</code> (Grafana, k3s-selinux, MariaDB)</td><td>etwas aktualisiert wurde oder das Update scheiterte</td><td>Night report</td></tr>
+  <tr><td>So 02:30</td><td><code>ssh-geo-update</code></td><td>nie; scheitert der Lauf, meldet Monit die failed Unit</td><td>–</td></tr>
+  <tr><td>03:15</td><td>rkhunter</td><td>es Warnungen gibt</td><td>Night report</td></tr>
+  <tr><td>03:30</td><td>automatischer Neustart</td><td>nie (<code>journalctl -t auto-reboot</code>)</td><td>–</td></tr>
+  <tr><td>03:45</td><td><code>restart-updated-services</code></td><td>Dienste neu gestartet wurden oder auf den nächsten Neustart warten</td><td>Night report</td></tr>
+  <tr><td>04:00</td><td>AIDE-Abgleich nach Updates</td><td>Änderungen übrig bleiben, die kein Paket erklärt</td><td>Night report</td></tr>
+  <tr><td>04:30</td><td>ClamAV</td><td>etwas gefunden wurde, der Scan scheiterte oder Dateien nicht lesbar waren</td><td>Night report</td></tr>
+  <tr><td>05:15</td><td>Trivy</td><td>eine neue behebbare CRITICAL-Lücke auftaucht (dieselbe Nacht); neue HIGH-Lücken kommen gesammelt montags</td><td>Night report</td></tr>
+  <tr><td>05:45</td><td>Nextcloud-Integritätsprüfung</td><td>Abweichungen gefunden wurden, kein Pod läuft oder Apps außerhalb des Images sich geändert haben</td><td>Night report</td></tr>
+  <tr><td>06:00</td><td>Neustart-Kontrolle</td><td>ein Neustart noch aussteht</td><td>Night report</td></tr>
+  <tr><td>06:30</td><td><code>night-digest</code></td><td>in der Nacht etwas gesammelt wurde oder Punkte offen sind (STILL OPEN: failed Units, überfällige Heartbeats). Eine ruhige Nacht bringt keine Mail</td><td>–</td></tr>
+</table>
 <h3>MariaDB Slow Query Log</h3>
 <p>
   Der Host-MariaDB schreibt langsame Queries (≥ 1 Sekunde) nach

@@ -1223,6 +1223,35 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   </div>
 </div>
 
+<h3>Which mail comes when</h3>
+<p>All mails go to the admin address; times are the servers' local time (Europe/Berlin). What the night jobs report between 23:00 and 06:30 is collected by <code>night-mail</code> and sent at 06:30 as <strong>one</strong> mail "Night report" per server. The same job outside the window (started by hand, say) mails at once. Most jobs mail only when they find something, so no mail does not mean "it ran". Whether a job ran is shown by the heartbeats (Grafana rule "Regelmäßiger Job meldet sich nicht"), Monit's <code>failed_units</code> check and the STILL OPEN block of the night report.</p>
+<p><strong>Any time, immediately:</strong></p>
+<table>
+  <tr><th>Time</th><th>Sender</th><th>A mail comes when …</th><th>Delivery</th></tr>
+  <tr><td>every 2 min</td><td><code>ssh-login-alert</code></td><td>an SSH login came from an address outside the allowlist</td><td>immediately</td></tr>
+  <tr><td>every 10 min</td><td><code>auditd-notify</code></td><td>an audit event with a critical key was recorded</td><td>immediately, also at night</td></tr>
+  <tr><td>every 2 min</td><td>Monit</td><td>a service fails or recovers, a systemd unit is in state failed, disk/RAM/load are over the limit, firewall, fail2ban sets or pods look wrong, a certificate is valid for less than 21 days, the last backup is older than 3 days or msmtp logs a delivery error</td><td>immediately; one mail on failure, one on recovery</td></tr>
+  <tr><td>continuous</td><td>Grafana (Prometheus and Loki rules)</td><td>an alert rule fires: disk, memory, containers, PHP-FPM, background jobs, overdue heartbeat, Trivy scan, SELinux AVC, OOM kill, missing logs …</td><td>after 30 s; repeated every 4 h while firing; "Resolved" when it clears</td></tr>
+  <tr><td>once a week</td><td>Grafana, "Lebenszeichen: Mailweg Grafana"</td><td>always, on purpose. If it does not arrive from a server, that server's mail path is broken</td><td>immediately</td></tr>
+  <tr><td>after every playbook run</td><td>Verify (<code>nextcloud_verify</code>)</td><td>always: "Nextcloud deployment: OK (39/39)" or WARNING</td><td>immediately</td></tr>
+</table>
+<p><strong>At night, collected in the night report at 06:30:</strong></p>
+<table>
+  <tr><th>Time</th><th>Sender</th><th>A mail comes when …</th><th>Delivery</th></tr>
+  <tr><td>00:00</td><td>AIDE check</td><td>files have changed</td><td>night report</td></tr>
+  <tr><td>01:00</td><td>dnf-automatic (security updates)</td><td>never; the log is in the journal</td><td>–</td></tr>
+  <tr><td>02:15</td><td><code>update-vendor-repos</code> (Grafana, k3s-selinux, MariaDB)</td><td>something was updated or the update failed</td><td>night report</td></tr>
+  <tr><td>Sun 02:30</td><td><code>ssh-geo-update</code></td><td>never; if the run fails, Monit reports the failed unit</td><td>–</td></tr>
+  <tr><td>03:15</td><td>rkhunter</td><td>there are warnings</td><td>night report</td></tr>
+  <tr><td>03:30</td><td>automatic reboot</td><td>never (<code>journalctl -t auto-reboot</code>)</td><td>–</td></tr>
+  <tr><td>03:45</td><td><code>restart-updated-services</code></td><td>services were restarted or wait for the next reboot</td><td>night report</td></tr>
+  <tr><td>04:00</td><td>AIDE refresh after updates</td><td>changes remain that no package explains</td><td>night report</td></tr>
+  <tr><td>04:30</td><td>ClamAV</td><td>something was found, the scan failed or files could not be read</td><td>night report</td></tr>
+  <tr><td>05:15</td><td>Trivy</td><td>a new fixable CRITICAL vulnerability appears (same night); new HIGH ones come collected on Mondays</td><td>night report</td></tr>
+  <tr><td>05:45</td><td>Nextcloud integrity check</td><td>differences were found, no pod runs or apps outside the image have changed</td><td>night report</td></tr>
+  <tr><td>06:00</td><td>reboot check</td><td>a reboot is still pending</td><td>night report</td></tr>
+  <tr><td>06:30</td><td><code>night-digest</code></td><td>something was collected during the night or items are open (STILL OPEN: failed units, overdue heartbeats). A quiet night brings no mail</td><td>–</td></tr>
+</table>
 <h3>MariaDB Slow Query Log</h3>
 <p>
   The host MariaDB writes slow queries (&ge; 1 second) to
