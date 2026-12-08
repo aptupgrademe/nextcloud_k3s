@@ -37,6 +37,8 @@ and in the README. This file only points the way and lists the traps.
 - **Secret check before every commit and push**: read the full diff, grep for
   passwords/keys/IPs. Never print vault contents; mask passwords in command
   output (`MYSQL_PWD`, `REDISCLI_AUTH`, `sed` the `password`/`secret` lines).
+  Instance and host names stay out of commit messages too: the repository and its history are
+  public, and the blog links to the commits (older commits still name the two instances; left as is).
 - **No push without an explicit OK** from the repository owner.
 - **Fix stale comments and docs immediately** when found; docs exist in three
   languages (`docs/*-operations|-betrieb|-exploitation.html`). Each HTML doc also exists as
@@ -106,9 +108,9 @@ and in the README. This file only points the way and lists the traps.
 - **`PrivateTmp=yes` and `TemporaryFileSystem=/tmp` must not be combined** –
   the private disk directory wins and the tmpfs is silently ignored.
 - **`systemd-run -p User=<uid>` needs a passwd entry** for that uid, or the unit dies with
-  `217/USER` before the program starts (ClamAV as uid 33, found 2026-12-02 on test: the nightly
-  scan had never run). In such sandboxed units `--pipe` and file descriptors delivered no output;
-  log to the journal of a uniquely named unit and read it with `journalctl _SYSTEMD_UNIT=`.
+  `217/USER` before the program starts (ClamAV as uid 33, found 2026-12-02 on test: the new sandboxed
+  nightly scan never ran once; production still had the old root scan). In such sandboxed units
+  `--pipe` and file descriptors delivered no output; log to the journal of a uniquely named unit and read it with `journalctl _SYSTEMD_UNIT=`.
 - **`InaccessiblePaths=` cannot cover `/etc/shadow` or `/etc/gshadow`**: SELinux denies systemd the
   mount over `shadow_t`, and the unit dies at step NAMESPACE before the program starts. Known since the
   Alloy sandbox in nextcloud_k3s, but only as a comment there, so the blog's visitor-stats unit got the
