@@ -79,6 +79,23 @@
     modification_time: preserve
     access_time:       preserve
 
+# msmtp runs in sendmail_t when a systemd unit or cron job sends mail (domain
+# transition on sendmail_exec_t). sendmail_t may append to sendmail_log_t, not
+# to plain var_log_t: from a service the mail went out, but the log line was
+# denied (AVC, found 2026-12-08 on test). From an SSH shell msmtp stays
+# unconfined, so the gap only showed for mails sent by services.
+- name: msmtp | SELinux type of the log file (sendmail_log_t)
+  community.general.sefcontext:
+    target: '/var/log/msmtp\.log.*'
+    setype: sendmail_log_t
+    state: present
+  register: _msmtp_fcontext
+
+- name: msmtp | Apply the SELinux type of the log file
+  ansible.builtin.command: restorecon -v /var/log/msmtp.log
+  register: _msmtp_restorecon
+  changed_when: _msmtp_restorecon.stdout | length > 0 or _msmtp_fcontext is changed
+
 
 # -----------------------------------------------------------------------------
 # Night digest (2026-12-03): night-mail spools the nightly jobs' mails, night-digest
