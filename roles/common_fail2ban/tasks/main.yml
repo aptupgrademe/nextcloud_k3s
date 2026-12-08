@@ -141,6 +141,17 @@
         # Runs every 2 min: without this, systemd logs Starting/Finished/Deactivated
         # (~2200 info lines a day). Failures (warning/err) and logger notices stay.
         LogLevelMax=notice
+        # Sandbox (2026-12-08; systemd-analyze security 9.6 before): it only
+        # lists the pod log files, talks to fail2ban's socket and keeps one
+        # state file in its runtime directory. Root without capabilities -
+        # fail2ban's socket and the pod logs belong to root anyway.
+        ProtectSystem=strict
+        RuntimeDirectory=fail2ban-ingress-logwatch
+        RuntimeDirectoryPreserve=yes
+        ProtectHome=yes
+        PrivateTmp=yes
+        ProtectControlGroups=yes
+        CapabilityBoundingSet=
     - name: fail2ban-ingress-logwatch.timer
       content: |
         # Managed by Ansible (role common_fail2ban) - do not edit

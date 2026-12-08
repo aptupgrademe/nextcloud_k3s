@@ -10,7 +10,7 @@
 # The state lives in /run, so the first check after every boot always reloads.
 
 GLOB='/var/log/pods/ingress-nginx_ingress-nginx-*/nginx-ingress/*.log'
-STATE=/run/fail2ban-ingress-logs.list
+STATE=/run/fail2ban-ingress-logwatch/logs.list   # RuntimeDirectory of the sandboxed unit (2026-12-08)
 
 # shellcheck disable=SC2086  # $GLOB must be expanded
 CURRENT=$(ls -1 $GLOB 2>/dev/null | sort)
