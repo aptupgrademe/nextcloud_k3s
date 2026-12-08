@@ -87,6 +87,7 @@
   loop:
     - monit-check-service.sh
     - monit-check-firewall.sh
+    - monit-check-failed-units.sh
     - monit-check-pods.sh
     - monit-check-certs.sh
     - monit-check-f2b-jails.sh

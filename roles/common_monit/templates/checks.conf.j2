@@ -44,6 +44,13 @@ check program svc_{{ svc | replace('-', '_') }} with path "/usr/local/sbin/monit
     if status != 0 then alert
 {% endfor %}
 
+# --- No systemd unit in state "failed" (since 2026-12-07) ---
+# Catches a timer job that fails at once, for any job, with or without a
+# heartbeat - the heartbeat alert needs up to max_age (30 h) and mails once.
+# Monit mails when the first unit fails and again when all are fine.
+check program failed_units with path "/usr/local/sbin/monit-check-failed-units.sh"
+    if status != 0 then alert
+
 # --- Firewall actually enforcing (input chain default-drop) ---
 check program firewall with path "/usr/local/sbin/monit-check-firewall.sh"
     if status != 0 then alert
