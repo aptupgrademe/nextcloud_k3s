@@ -792,7 +792,7 @@ kubectl delete namespace nptest</code></pre>
   <tr><td><code>common_selinux</code></td><td>SELinux enforcing, <code>container_file_t</code> für HostPath-Verzeichnisse</td></tr>
   <tr><td><code>next_k3s_deploy</code></td><td>K8s-Manifeste: Namespace, Secrets, ConfigMaps, Deployments, Ingress, Cron-Runner (Host-Crontab), NetworkPolicy</td></tr>
   <tr><td><code>next_config</code></td><td>Post-Deploy via <code>kubectl exec occ</code>: trusted_domains, Apps, WOPI-Config</td></tr>
-  <tr><td><code>nextcloud_verify</code></td><td>Smoke-Tests am Ende des Laufs (38 Prüfungen, Bericht + Mail); nutzt die gemeinsamen Prüfungen aus <code>common_verify</code></td></tr>
+  <tr><td><code>nextcloud_verify</code></td><td>Smoke-Tests am Ende des Laufs (39 Prüfungen, Bericht + Mail); nutzt die gemeinsamen Prüfungen aus <code>common_verify</code></td></tr>
 </table>
 
 <h3>Ansible-Rollen rund um den Lauf (gemeinsam)</h3>
@@ -1162,7 +1162,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   zu Load, Speicher, Plattenplatz und Inodes, fail2ban (das es zusätzlich
   automatisch neu startet), den übrigen Diensten, ob die Firewall wirklich auf
   Default-Drop steht, K3s-Pods in schlechtem Zustand und TLS-Zertifikaten kurz
-  vor Ablauf. rkhunter, ClamAV, AIDE und dnf-automatic mailen unabhängig davon. Was diese Nachtjobs zwischen 23:00 und 06:30 melden, kommt seit dem 03.12.2026 gesammelt als eine Mail pro Server um 06:30 („Night report“, <code>night-mail</code> und <code>night-digest</code> aus <code>common_msmtp</code>, abschaltbar mit <code>night_mail_digest: false</code>). Der automatische Neustart um 03:30 mailt nicht mehr, der Grund steht im Journal (<code>journalctl -t auto-reboot</code>); eine Mail kommt nur, wenn um 06:00 noch ein Neustart aussteht. SSH-Login- und auditd-Alarme gehen weiter sofort raus.
+  vor Ablauf. rkhunter, ClamAV, AIDE und dnf-automatic mailen unabhängig davon. Was diese Nachtjobs zwischen 23:00 und 06:30 melden, kommt seit dem 03.12.2026 gesammelt als eine Mail pro Server um 06:30 („Night report“, <code>night-mail</code> und <code>night-digest</code> aus <code>common_msmtp</code>, abschaltbar mit <code>night_mail_digest: false</code>). Der automatische Neustart um 03:30 mailt nicht mehr, der Grund steht im Journal (<code>journalctl -t auto-reboot</code>); eine Mail kommt nur, wenn um 06:00 noch ein Neustart aussteht. SSH-Login- und auditd-Alarme gehen weiter sofort raus. Seit 07.12.2026 versteckt sich ein gescheiterter Job nicht mehr hinter einer übersehenen Mail: Monits Prüfung <code>failed_units</code> mailt, sobald eine systemd-Unit im Zustand failed ist, jeder Nachtbericht beginnt, solange es sie gibt, mit dem Block <strong>STILL OPEN</strong> (gescheiterte Units, überfällige Heartbeats), und der Verify-Lauf prüft das letzte Ergebnis jedes Timer-Jobs (<code>systemd units</code>).
   <strong>Prometheus dient nur Dashboards und Historie.</strong> Es wertet zwar
   die Regeln in <code>alert.rules.yml</code> aus
   (<code>DiskSpaceLow</code>, <code>DiskSpaceCritical</code>,

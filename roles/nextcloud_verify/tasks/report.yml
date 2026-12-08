@@ -23,6 +23,7 @@
     _r_auditd:         "{{ _v_auditd_svc.stdout | default('') == 'active' }}"
     _r_selinux:        "{{ _v_selinux.stdout | default('') == 'Enforcing' }}"
     _r_daemon_dom:  "{{ (_v_daemon_domains.stdout | default('?') | trim) == '' }}"
+    _r_units:       "{{ (_v_units.stdout | default('?') | trim) == '' }}"
     _r_pod_selinux: "{{ (_v_pod_selinux.stdout_lines | default(['0']) | first | default('0') | int) > 0 and (_v_pod_selinux.stdout_lines | default([]) | length) == 1 }}"
     # K8s
     _r_nc_pods:        "{{ 'Running' in (_v_nc_pods.stdout | default('')) }}"
@@ -91,7 +92,7 @@
       {{
         [_r_nft_svc, _r_nft_tables, _r_nft_policy, _r_nft_f2b_sets, _r_f2b_effect, _r_metrics,
          _r_f2b_svc, _r_f2b_jails, _r_k3s, _r_mariadb_svc, _r_redis_svc,
-         _r_auditd, _r_selinux, _r_pod_selinux, _r_daemon_dom,
+         _r_auditd, _r_selinux, _r_pod_selinux, _r_daemon_dom, _r_units,
          _r_nc_pods, _r_collabora, _r_ingress, _r_certmgr, _r_noerror,
          _r_https, _r_tls, _r_hsts, _r_server, _r_login, _r_collabora_disco,
          _r_installed, _r_maintenance,
@@ -99,7 +100,7 @@
          _r_occ, _r_bg_mode, _r_redis, _r_mariadb_pod, _r_bbr, _r_richdocuments]
         | select | list | length
       }}
-    _total_count: 38
+    _total_count: 39
 
 
 # =============================================================================
@@ -130,6 +131,7 @@
         {{ _ok if _r_selinux | bool else _fail }}  SELinux                      {{ _v_selinux.stdout | default('?') }}
         {{ _ok if _r_pod_selinux | bool else _fail }}  Pods confined (container_t)  {{ (_v_pod_selinux.stdout_lines | default(['0']) | first) ~ ' processes' if _r_pod_selinux | bool else _r ~ (_v_pod_selinux.stdout_lines | default(['?']) | reject('equalto', _v_pod_selinux.stdout_lines | default(['?']) | first) | join(', ') | default('no pod processes found', true)) ~ _z }}
         {{ _ok if _r_daemon_dom | bool else _fail }}  host daemons own domain      {{ 'all in their domain' if _r_daemon_dom | bool else _r ~ (_v_daemon_domains.stdout_lines | default(['no result']) | join('; ')) ~ _z }}
+        {{ _ok if _r_units | bool else _fail }}  systemd units                {{ 'none failed, timer jobs ok' if _r_units | bool else _r ~ (_v_units.stdout_lines | default(['no result']) | join('; ')) ~ _z }}
 
       {{ _h }}── Kubernetes Workloads ─────────────────────────────────────{{ _z }}
         {{ _ok if _r_nc_pods | bool else _fail }}  nextcloud namespace          {{ _d_nc_pods if _d_nc_pods != '?' else _r ~ 'no pods found' ~ _z }}
@@ -188,7 +190,7 @@
           ['nftables policy drop', _r_nft_policy], ['nftables fail2ban sets', _r_nft_f2b_sets], ['fail2ban ban chain (test)', _r_f2b_effect], ['monitoring data present', _r_metrics],
           ['fail2ban service', _r_f2b_svc], ['fail2ban jails', _r_f2b_jails],
           ['k3s service', _r_k3s], ['MariaDB (host)', _r_mariadb_svc], ['Redis (host)', _r_redis_svc],
-          ['auditd service', _r_auditd], ['SELinux enforcing', _r_selinux], ['pods confined (container_t)', _r_pod_selinux], ['host daemons own domain', _r_daemon_dom],
+          ['auditd service', _r_auditd], ['SELinux enforcing', _r_selinux], ['pods confined (container_t)', _r_pod_selinux], ['host daemons own domain', _r_daemon_dom], ['systemd units', _r_units],
           ['nextcloud namespace pods', _r_nc_pods], ['Collabora pod', _r_collabora],
           ['ingress-nginx pods', _r_ingress], ['cert-manager pods', _r_certmgr],
           ['pods in error state', _r_noerror],
