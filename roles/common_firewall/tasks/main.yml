@@ -152,6 +152,13 @@
             [Service]
             Type=oneshot
             ExecStart=/usr/local/sbin/ssh-geo-update
+            # Light sandbox (2026-12-08): the script writes the nft include and
+            # the nginx geo files (paths from /etc/ssh-geo.conf) and reloads
+            # through nft, systemctl or "k3s kubectl exec" - the k3s binary
+            # changes its SELinux domain, so nothing that implies NoNewPrivileges.
+            ProtectHome=read-only
+            PrivateTmp=yes
+            ProtectControlGroups=yes
         - name: ssh-geo-update.timer
           content: |
             # Managed by Ansible (role common_firewall)
