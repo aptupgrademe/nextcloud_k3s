@@ -96,6 +96,27 @@
   register: _msmtp_restorecon
   changed_when: _msmtp_restorecon.stdout | length > 0 or _msmtp_fcontext is changed
 
+# The log grew without limit (no rule shipped with msmtp; about 40 KB after ten
+# weeks). msmtp opens and closes the file for every mail, so no postrotate is
+# needed. logrotate (logrotate_t) may manage every log type; the rotated copies
+# match the file context above (msmtp\.log.*) and keep sendmail_log_t.
+- name: msmtp | Log rotation for /var/log/msmtp.log (monthly, one year)
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/msmtp
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      /var/log/msmtp.log {
+          monthly
+          rotate 12
+          compress
+          delaycompress
+          missingok
+          notifempty
+          create 0640 root root
+      }
+
 
 # -----------------------------------------------------------------------------
 # Night digest (2026-12-03): night-mail spools the nightly jobs' mails, night-digest
