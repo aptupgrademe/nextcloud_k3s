@@ -11,9 +11,24 @@ shopt -s nullglob
 files=("$SPOOL"/*.msg)
 set -- "${files[@]}"   # count via $# (a hash right after a brace would start a Jinja comment)
 n=$#
+# Still open (2026-12-07): failed units and overdue heartbeats go into every
+# report until they are fixed. Grafana and Monit mail a problem once; when
+# that mail was missed, visitor-stats stayed broken for five days.
+open_items=$(
+    systemctl list-units --state=failed --no-legend --plain 2>/dev/null | awk '{print "failed unit: " $1}'
+    now=$(date +%s)
+    for p in /var/lib/node_exporter/textfile/heartbeat_*.prom; do
+        awk -v now="$now" '
+            /^job_heartbeat_timestamp_seconds/ { t = $NF; task = $0; sub(/.*task="/, "", task); sub(/".*/, "", task) }
+            /^job_heartbeat_max_age_seconds/   { m = $NF }
+            END { if (t != "" && m != "" && now - t > m)
+                      printf "heartbeat overdue: %s (last %.1f h ago, allowed %.1f h)\n", task, (now - t) / 3600, m / 3600 }' "$p"
+    done
+)
+nopen=$(printf '%s' "$open_items" | grep -c .)
 # Heartbeat night_digest (health check B5, 2026-12-06): a quiet night and a
 # broken digest looked the same. Written on a quiet night and after a sent mail.
-if [ "$n" -eq 0 ]; then
+if [ "$n" -eq 0 ] && [ "$nopen" -eq 0 ]; then
     /usr/local/sbin/heartbeat-mark night_digest 108000
     exit 0
 fi
@@ -22,6 +37,11 @@ subjects=$(for f in "${files[@]}"; do sed -n '1s/^Subject: \(\[[^]]*\] *\)\{0,1\
 topics=$(printf '%s\n' "$subjects" | grep -o -i -E 'AIDE|rkhunter|ClamAV|integrity|apps outside|vendor repository|services restarted|reboot|Trivy' \
          | sort -u | paste -sd, - | sed 's/,/, /g')
 {
+    if [ "$nopen" -gt 0 ]; then
+        echo "STILL OPEN - repeated in every report until fixed:"
+        printf '%s\n' "$open_items" | sed 's/^/  ! /'
+        echo
+    fi
     echo "$n message(s) of the night, oldest first:"
     printf '%s\n' "$subjects" | sed 's/^/  - /'
     for f in "${files[@]}"; do
@@ -33,4 +53,4 @@ topics=$(printf '%s\n' "$subjects" | grep -o -i -E 'AIDE|rkhunter|ClamAV|integri
         tail -n +5 "$f" | head -n "$MAX_LINES"
         [ "$lines" -gt "$MAX_LINES" ] && echo "[... $((lines - MAX_LINES)) more lines cut; the full reports stay on the host]"
     done
-} | /usr/bin/mail -s "[$host] Night report: $n message(s)${topics:+ ($topics)}" "$TO" && rm -f "${files[@]}" && /usr/local/sbin/heartbeat-mark night_digest 108000
+} | /usr/bin/mail -s "[$host] Night report: $n message(s)${topics:+ ($topics)}$([ "$nopen" -gt 0 ] && echo ", $nopen STILL OPEN")" "$TO" && rm -f "${files[@]}" && /usr/local/sbin/heartbeat-mark night_digest 108000
