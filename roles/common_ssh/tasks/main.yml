@@ -311,6 +311,21 @@
         # Runs every 2 min: without this, systemd logs Starting/Finished/Deactivated
         # (~2200 info lines a day). Failures (warning/err) and logger notices stay.
         LogLevelMax=notice
+        # Sandbox (2026-12-08; systemd-analyze security 9.6 before). The script
+        # reads the journal (or wtmp) and mails through msmtp; it writes only
+        # its state and msmtp's log. Deliberately nothing that implies
+        # NoNewPrivileges (SystemCallFilter, MemoryDenyWriteExecute, Protect-
+        # Kernel*, ...): msmtp runs in its own SELinux domain, and under NNP
+        # the transition into it is refused - the alert mail would never leave.
+        # The heartbeat (common_node_exporter, sandboxed) runs outside with "+".
+        ProtectSystem=strict
+        StateDirectory=ssh-login-alert
+        StateDirectoryMode=0700
+        ReadWritePaths=-/var/log/msmtp.log
+        ProtectHome=read-only
+        PrivateTmp=yes
+        ProtectControlGroups=yes
+        CapabilityBoundingSet=
     - name: ssh-login-alert.timer
       content: |
         # Managed by Ansible (role common_ssh) - do not edit
