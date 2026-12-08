@@ -68,7 +68,8 @@ aide_content_rules:
   - '/var/lib/rancher/k3s/agent/pod-manifests CONTENT'
 
 # CIS: journald and rsyslog not active together (2026-11-22). true = rsyslog
-# stopped, disabled and masked, journald stops forwarding to syslog; logs are
+# removed (masked 2026-11-23 to 2026-12-08) together with the files it left in
+# /var/log, journald stops forwarding to syslog; logs are
 # only in the journal (fail2ban, Loki/Alloy and Monit already read it, nothing
 # in this repo reads /var/log/messages or /var/log/secure). Proven on the test
 # host for a night with all night jobs, default for all hosts since 2026-11-23.

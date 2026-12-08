@@ -791,10 +791,39 @@
   when: cis_journald_only | bool
   notify: restart journald
 
-- name: CIS | rsyslog stopped, disabled and masked (journald only)
-  ansible.builtin.systemd:
+# rsyslog was masked from 2026-11-23 until 2026-12-08 and is removed since
+# (found 2026-12-07): the package's /etc/logrotate.d/rsyslog still rotated
+# its empty files every Sunday, and the postrotate "systemctl kill rsyslog"
+# met the mask link - SELinux denied logrotate_t the stop, one AVC a week.
+# Nothing on these hosts requires the package (dnf repoquery --whatrequires).
+- name: CIS | rsyslog removed (journald only)
+  ansible.builtin.dnf:
     name: rsyslog
-    state: stopped
-    enabled: false
-    masked: true
+    state: absent
+  when: cis_journald_only | bool
+
+- name: CIS | Mask link of the removed rsyslog unit gone (journald only)
+  ansible.builtin.file:
+    path: /etc/systemd/system/rsyslog.service
+    state: absent
+  when: cis_journald_only | bool
+
+# The files rsyslog wrote until 2026-11-23 (messages, secure, maillog, cron,
+# spooler and their rotations) hold SSH client addresses far older than the
+# journal keeps them (cis_journald_max_retention, 15 days), and nothing
+# writes or rotates them any more (owner decision 2026-12-08: delete).
+- name: CIS | Find the log files rsyslog left behind (journald only)
+  ansible.builtin.find:
+    paths: /var/log
+    patterns: ["messages", "messages-*", "secure", "secure-*", "maillog", "maillog-*", "cron", "cron-*", "spooler", "spooler-*"]
+  register: cis_rsyslog_leftovers
+  when: cis_journald_only | bool
+
+- name: CIS | Remove the log files rsyslog left behind (journald only)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ cis_rsyslog_leftovers.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path }}"
   when: cis_journald_only | bool
