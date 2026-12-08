@@ -2295,12 +2295,12 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Watchdog</td>
-    <td>Monit checks every 2 min: services (fail2ban with auto-restart, sshd, k3s, exporters, Grafana, and since 2026-10-20 the host MariaDB and Redis), firewall (nftables default-drop), K3s pods, disk/load/RAM; e-mails only on state change (silent while healthy). Mail via the msmtp relay but on port 465/implicit SSL (Monit 6 has no STARTTLS) Since 2026-10-19 Monit runs in a systemd sandbox (no writes below /usr, /boot, /etc, no home directories, private /tmp, no kernel tunables/modules/logs; exposure 9.6 → 7.1), deliberately without NoNewPrivileges.</td>
+    <td>Monit checks every 2 min: services (fail2ban with auto-restart, sshd, k3s, exporters, Grafana, and since 2026-10-20 the host MariaDB and Redis), firewall (nftables default-drop), K3s pods, disk/load/RAM; e-mails only on state change (silent while healthy). Mail via the msmtp relay but on port 465/implicit SSL (Monit 6 has no STARTTLS) Since 2026-10-19 Monit runs in a systemd sandbox (no writes below /usr, /boot, /etc, no home directories, private /tmp, no kernel tunables/modules/logs; exposure 9.6 → 7.1), deliberately without NoNewPrivileges. msmtp started by a service or cron job runs in <code>sendmail_t</code>; its log <code>/var/log/msmtp.log</code> is therefore labelled <code>sendmail_log_t</code> (since 2026-12-08, before that the log line was denied while the mail still went out).</td>
     <td><code>common_monit</code></td>
   </tr>
   <tr>
     <td>systemd hardening</td>
-    <td>Drop-in overrides for sshd (7.8), node_exporter (4.4), prometheus (4.4); rpcbind/gssproxy/sssd disabled (port 111 closed). Since 2026-11-24 also: syscall filter (<code>SystemCallFilter=@system-service</code>), no writable executable memory (<code>MemoryDenyWriteExecute</code>) and no namespaces for node_exporter, Prometheus, Loki and Alloy; Alloy cannot read the host's secrets (<code>InaccessiblePaths</code>); mysqld_exporter and redis_exporter have sandboxed units of their own (<code>systemd-analyze security</code> for mysqld_exporter 9.2 → 1.5).</td>
+    <td>Drop-in overrides for sshd (7.8), node_exporter (4.4), prometheus (4.4); rpcbind/gssproxy/sssd disabled (port 111 closed). Since 2026-11-24 also: syscall filter (<code>SystemCallFilter=@system-service</code>), no writable executable memory (<code>MemoryDenyWriteExecute</code>) and no namespaces for node_exporter, Prometheus, Loki and Alloy; Alloy cannot read the host's secrets (<code>InaccessiblePaths</code>); mysqld_exporter and redis_exporter have sandboxed units of their own (<code>systemd-analyze security</code> for mysqld_exporter 9.2 → 1.5). Since 2026-12-08 the small helper units are sandboxed as well: <code>ssh-login-alert</code> and <code>fail2ban-ingress-logwatch</code> (read-only system, state only in their own directory, private /tmp, no capabilities), <code>ssh-geo-update</code> lightly (home directories read-only, private /tmp). All three deliberately without NoNewPrivileges and without options that imply it: msmtp has to change into <code>sendmail_t</code>, the geo update reloads through k3s/nft. Their heartbeat runs with the <code>+</code> prefix.</td>
     <td><code>common_ssh</code>, <code>common_node_exporter</code>, <code>common_prometheus</code>, <code>next_packages</code></td>
   </tr>
   <tr>
@@ -2414,7 +2414,7 @@ Both verified 2026-09-14.</p>
 <table>
   <tr><th>Change (switch)</th><th>How to check</th><th>Back</th></tr>
   <tr>
-    <td><strong>journald keeps at most 15 days</strong> (<code>cis_journald_max_retention</code>, common_cis_hardening). The journal holds SSH login attempts and firewall drops with IP addresses; it was capped only by size (500&nbsp;MB).</td>
+    <td><strong>journald keeps at most 15 days</strong> (<code>cis_journald_max_retention</code>, common_cis_hardening). The journal holds SSH login attempts and firewall drops with IP addresses; it was capped only by size (500&nbsp;MB). Since 2026-12-08 rsyslog is removed, not only masked (<code>cis_journald_only</code>), with the files it left in <code>/var/log</code>: the journal is the only system log; nothing here reads <code>/var/log/messages</code> or <code>/var/log/secure</code>.</td>
     <td><code>systemd-analyze cat-config systemd/journald.conf | grep MaxRetention</code>; <code>journalctl --list-boots | head -3</code></td>
     <td>Variable to another value, role run</td>
   </tr>

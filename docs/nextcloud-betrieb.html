@@ -2318,12 +2318,12 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Watchdog</td>
-    <td>Monit prüft alle 2 Min.: Dienste (fail2ban mit Auto-Neustart, sshd, k3s, Exporter, Grafana, seit 20.10.2026 auch MariaDB und Redis auf dem Host), Firewall (nftables default-drop), K3s-Pods, Disk/Load/RAM; mailt nur bei Statuswechsel (still solange gesund). Mailversand über den msmtp-Relay, aber Port 465/impliziertes SSL (Monit 6 kennt kein STARTTLS) Seit 19.10.2026 läuft Monit in einer systemd-Sandbox (kein Schreiben unter /usr, /boot, /etc, keine Home-Verzeichnisse, eigenes /tmp, keine Kernel-Parameter/-Module/-Logs; Bewertung 9.6 → 7.1), bewusst ohne NoNewPrivileges.</td>
+    <td>Monit prüft alle 2 Min.: Dienste (fail2ban mit Auto-Neustart, sshd, k3s, Exporter, Grafana, seit 20.10.2026 auch MariaDB und Redis auf dem Host), Firewall (nftables default-drop), K3s-Pods, Disk/Load/RAM; mailt nur bei Statuswechsel (still solange gesund). Mailversand über den msmtp-Relay, aber Port 465/impliziertes SSL (Monit 6 kennt kein STARTTLS) Seit 19.10.2026 läuft Monit in einer systemd-Sandbox (kein Schreiben unter /usr, /boot, /etc, keine Home-Verzeichnisse, eigenes /tmp, keine Kernel-Parameter/-Module/-Logs; Bewertung 9.6 → 7.1), bewusst ohne NoNewPrivileges. msmtp läuft, von einem Dienst oder Cron-Job gestartet, in <code>sendmail_t</code>; sein Log <code>/var/log/msmtp.log</code> trägt deshalb das Label <code>sendmail_log_t</code> (seit 08.12.2026, vorher wurde die Logzeile verweigert, die Mail ging trotzdem raus).</td>
     <td><code>common_monit</code></td>
   </tr>
   <tr>
     <td>systemd-Härtung</td>
-    <td>Drop-in Overrides für sshd (7.8), node_exporter (4.4), prometheus (4.4); rpcbind/gssproxy/sssd deaktiviert (Port 111 geschlossen). Seit 24.11.2026 zusätzlich: Syscall-Filter (<code>SystemCallFilter=@system-service</code>), kein ausführbarer Schreibspeicher (<code>MemoryDenyWriteExecute</code>) und keine Namespaces für node_exporter, Prometheus, Loki und Alloy; Alloy kann die Geheimnisse des Hosts nicht lesen (<code>InaccessiblePaths</code>); mysqld_exporter und redis_exporter haben eigene Sandbox-Units (Bewertung von <code>systemd-analyze security</code> beim mysqld_exporter 9.2 → 1.5).</td>
+    <td>Drop-in Overrides für sshd (7.8), node_exporter (4.4), prometheus (4.4); rpcbind/gssproxy/sssd deaktiviert (Port 111 geschlossen). Seit 24.11.2026 zusätzlich: Syscall-Filter (<code>SystemCallFilter=@system-service</code>), kein ausführbarer Schreibspeicher (<code>MemoryDenyWriteExecute</code>) und keine Namespaces für node_exporter, Prometheus, Loki und Alloy; Alloy kann die Geheimnisse des Hosts nicht lesen (<code>InaccessiblePaths</code>); mysqld_exporter und redis_exporter haben eigene Sandbox-Units (Bewertung von <code>systemd-analyze security</code> beim mysqld_exporter 9.2 → 1.5). Seit 08.12.2026 laufen auch die kleinen Hilfs-Units in einer Sandbox: <code>ssh-login-alert</code> und <code>fail2ban-ingress-logwatch</code> (System nur lesbar, Zustand nur im eigenen Verzeichnis, eigenes /tmp, keine Capabilities), <code>ssh-geo-update</code> leicht (Home-Verzeichnisse nur lesbar, eigenes /tmp). Alle drei bewusst ohne NoNewPrivileges und ohne Optionen, die es einschalten: msmtp muss nach <code>sendmail_t</code> wechseln, das Geo-Update lädt über k3s/nft neu. Ihr Lebenszeichen läuft mit dem Präfix <code>+</code>.</td>
     <td><code>common_ssh</code>, <code>common_node_exporter</code>, <code>common_prometheus</code>, <code>next_packages</code></td>
   </tr>
   <tr>
@@ -2437,7 +2437,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
 <table>
   <tr><th>Änderung (Schalter)</th><th>So prüft man es</th><th>Zurück</th></tr>
   <tr>
-    <td><strong>journald hält höchstens 15 Tage</strong> (<code>cis_journald_max_retention</code>, common_cis_hardening). Im Journal stehen SSH-Anmeldeversuche und Firewall-Drops mit IP-Adressen; bisher war es nur in der Größe begrenzt (500&nbsp;MB).</td>
+    <td><strong>journald hält höchstens 15 Tage</strong> (<code>cis_journald_max_retention</code>, common_cis_hardening). Im Journal stehen SSH-Anmeldeversuche und Firewall-Drops mit IP-Adressen; bisher war es nur in der Größe begrenzt (500&nbsp;MB). Seit 08.12.2026 ist rsyslog entfernt statt nur maskiert (<code>cis_journald_only</code>), samt der Dateien, die es in <code>/var/log</code> hinterlassen hatte: Das Journal ist das einzige Systemlog; nichts hier liest <code>/var/log/messages</code> oder <code>/var/log/secure</code>.</td>
     <td><code>systemd-analyze cat-config systemd/journald.conf | grep MaxRetention</code>; <code>journalctl --list-boots | head -3</code></td>
     <td>Variable auf einen anderen Wert, Rolle laufen lassen</td>
   </tr>
