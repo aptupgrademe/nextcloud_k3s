@@ -1,33 +1,33 @@
 #!/bin/bash
 # =============================================================================
-# Versionierung aller Nextcloud-Sicherungen mit rdiff-backup.
-#   Quelle: /data/backup/nextcloud-data/<instanz>  (nur die in INSTANCES)
-#   Ziel:   /data/backup/nextcloud-rdiff/  (Spiegel + rückwärts gespeicherte Diffs)
+# Versions all Nextcloud backups with rdiff-backup.
+#   Source: /data/backup/nextcloud-data/<instance>  (only those in INSTANCES)
+#   Target: /data/backup/nextcloud-rdiff/  (mirror + reverse diffs)
 #
-# Läuft per cron nach den Instanz-Backups. Wartet, bis keines davon mehr läuft
-# (dieselben Lock-Dateien wie nc_backup_lib.sh), sonst würde ein halb
-# aktualisierter Spiegel versioniert. Versionen älter als KEEP werden entfernt.
+# Runs from cron after the instance backups. Waits until none of them is still
+# running (same lock files as nc_backup_lib.sh), otherwise a half-updated
+# mirror would be versioned. Versions older than KEEP are removed.
 #
-# Wiederherstellen eines alten Stands, z. B. eine Datei von vor 3 Tagen:
+# Restoring an older state, e.g. a file from 3 days ago:
 #   rdiff-backup list increments /data/backup/nextcloud-rdiff
 #   rdiff-backup --api-version 201 restore --at 3D \
-#       /data/backup/nextcloud-rdiff/prod-a/data/<pfad> /tmp/restore-<name>
+#       /data/backup/nextcloud-rdiff/prod-a/data/<path> /tmp/restore-<name>
 # =============================================================================
 
 set -o pipefail
-# SRC darf auch entfernt sein: SRC=root@nas::/storage/nextcloud (rdiff-backup über SSH,
-# dafür braucht der Quellrechner dieselbe rdiff-backup-Version).
+# SRC may also be remote: SRC=root@nas::/storage/nextcloud (rdiff-backup over SSH,
+# the source machine then needs the same rdiff-backup version).
 SRC=${SRC:-/data/backup/nextcloud-data}
 SRC_HOST=; SRC_PATH=$SRC
 case "$SRC" in *::*) SRC_HOST=${SRC%%::*}; SRC_PATH=${SRC#*::} ;; esac
 DST=${DST:-/data/backup/nextcloud-rdiff}
-KEEP=${KEEP:-365D}   # 30D bis 2026-10-21; Platte des Backup-PCs 7,3 TB, 4,1 TB frei - nichts unnötig löschen
-# Instanznamen: Umgebungsvariable INSTANCES oder die (nicht versionierte) Datei
-# "instances" neben diesem Skript, z. B. "nc1 nc2" - echte Hostnamen gehören
-# nicht in das öffentliche Repo.
+KEEP=${KEEP:-365D}   # 30D until 2026-10-21; backup PC disk 7.3 TB, 4.1 TB free - delete nothing needlessly
+# Instance names: environment variable INSTANCES or the (untracked) file
+# "instances" next to this script, e.g. "nc1 nc2" - real host names do not
+# belong in the public repo.
 INSTANCES=${INSTANCES:-$(cat "$(dirname "$0")/instances" 2>/dev/null || true)}
 if [ -z "${INSTANCES// /}" ]; then
-    echo "nc_rdiff.sh: keine Instanzen - INSTANCES setzen oder $(dirname "$0")/instances anlegen" >&2
+    echo "nc_rdiff.sh: no instances - set INSTANCES or create $(dirname "$0")/instances" >&2
     exit 1
 fi
 LOGDIR=${LOGDIR:-/data/backup/nextcloud/logs}
@@ -38,45 +38,45 @@ mkdir -p "$DST" "$LOGDIR"
 LOG="$LOGDIR/rdiff_$(date +%Y-%m-%d_%H%M).log"
 exec >>"$LOG" 2>&1
 log()  { echo "$(date '+%F %T') $*"; }
-fail() { log "FEHLER: $*"; log "=== rdiff ABGEBROCHEN ==="; exit 1; }
+fail() { log "ERROR: $*"; log "=== rdiff ABORTED ==="; exit 1; }
 
 exec 7>/tmp/nc-rdiff.lock
-flock -n 7 || { log "rdiff läuft bereits – übersprungen"; exit 0; }
+flock -n 7 || { log "rdiff already running - skipped"; exit 0; }
 
-# Auf laufende Instanz-Backups warten (max. 3 h), Locks dann halten.
+# Wait for running instance backups (max. 3 h), then hold the locks.
 if [ -z "$SRC_HOST" ]; then
     fd=10
     for inst in $INSTANCES; do
         eval "exec $fd>/tmp/nc-backup-$inst.lock"
-        flock -w 10800 $fd || fail "Backup $inst läuft seit über 3 h – rdiff übersprungen"
+        flock -w 10800 $fd || fail "backup $inst running for over 3 h - rdiff skipped"
         fd=$((fd + 1))
     done
 else
-    # Entfernte Quelle: auf dem Quellrechner auf laufende Backups warten und prüfen, dass
-    # jede Instanz erfolgreich gesichert und nicht leer ist (rdiff gegen eine leere Quelle
-    # würde alles als gelöscht verbuchen).
+    # Remote source: wait on the source machine for running backups and check that
+    # every instance was backed up successfully and is not empty (rdiff against an empty
+    # source would record everything as deleted).
     for inst in $INSTANCES; do
         ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" \
             "flock -w 10800 /tmp/nc-backup-$inst.lock true && test -s '$SRC_PATH/$inst/last-success' && test -n \"\$(ls -A '$SRC_PATH/$inst/data' 2>/dev/null)\"" \
-            || fail "Quelle $SRC_HOST:$SRC_PATH/$inst nicht bereit (Backup läuft, fehlgeschlagen oder leer)"
+            || fail "source $SRC_HOST:$SRC_PATH/$inst not ready (backup running, failed or empty)"
     done
 fi
 
 log "=== rdiff $SRC -> $DST start ==="
-# Nur die gelisteten Instanzen versionieren, alle anderen Ordner in $SRC ignorieren.
+# Version only the listed instances, ignore every other folder in $SRC.
 INCLUDES=()
 for inst in $INSTANCES; do INCLUDES+=(--include "$SRC_PATH/$inst"); done
 $RDIFF backup "${INCLUDES[@]}" --exclude "**" "$SRC" "$DST" || fail "rdiff-backup backup"
-log "Versionen älter als $KEEP entfernen ..."
-# Solange es keine Version älter als $KEEP gibt (die ersten $KEEP nach dem Start), endet
-# "remove increments" mit Warnung und Exit != 0 – das ist kein Fehler.
-# --force: ohne entfernt rdiff-backup höchstens EINE Version und bricht sonst ab.
-# Nach ein paar Tagen ohne Lauf (Backup-PC aus) blieben so alle alten Versionen
-# liegen, nur mit einem "Hinweis" im Log (Review 2026-11-23).
+log "removing versions older than $KEEP ..."
+# As long as no version is older than $KEEP (the first $KEEP after the start),
+# "remove increments" ends with a warning and exit != 0 - that is not an error.
+# --force: without it rdiff-backup removes at most ONE version and aborts otherwise.
+# After a few days without a run (backup PC off) all old versions stayed,
+# with only a "note" in the log (review 2026-11-23).
 if ! OUT=$($RDIFF --force remove increments --older-than "$KEEP" "$DST" 2>&1); then
-    if grep -q "No increment is older" <<<"$OUT"; then log "Keine Versionen älter als $KEEP – nichts zu entfernen"
-    else echo "$OUT"; log "Hinweis: remove increments meldete einen Fehler"; fi
+    if grep -q "No increment is older" <<<"$OUT"; then log "no versions older than $KEEP - nothing to remove"
+    else echo "$OUT"; log "Note: remove increments reported an error"; fi
 else [ -n "$OUT" ] && echo "$OUT"; fi
 $RDIFF list increments "$DST" | tail -n 3
 ls -1t "$LOGDIR"/rdiff_*.log | tail -n +$((KEEP_LOGS + 1)) | xargs -r rm -f
-log "=== rdiff erfolgreich (${SECONDS}s) ==="
+log "=== rdiff successful (${SECONDS}s) ==="

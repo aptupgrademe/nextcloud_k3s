@@ -33,7 +33,7 @@ would lock users out. Instead:
 3. **rsync www + data again**: only what changed since step 1, which is short.
 
 So the dump and the files end up only seconds to a few minutes apart. The log
-reports the gap ("Abstand Dump-Start -> Dateien final"). Anything that changed
+reports the gap ("Gap dump start -> files final"). Anything that changed
 inside it is reconciled after a restore by `occ files:scan --all` (plus
 `occ files:scan-app-data` per appdata folder), which `scripts/nextcloud-restore.sh` runs. At worst, metadata created in those
 minutes (e.g. a new share) is missing. File data is never broken.
