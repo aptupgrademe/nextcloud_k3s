@@ -152,9 +152,14 @@ $SSH_CMD "$OCC files:scan --all"
 # 1.4 s per favicon/avatar request, found 2026-12-04). One run per app folder;
 # preview is skipped (hundreds of thousands of files, no -1 entries there).
 IID="$($SSH_CMD "$OCC config:system:get instanceid" | tr -d '[:space:]')"
-# Names go into a root shell on the host: only plain folder names pass.
-for APPDIR in $($SSH_CMD "ls $REMOTE_DATA_DIR/appdata_$IID" | grep -vx preview); do
-  [[ "$APPDIR" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "  WARNING: skipped odd appdata folder name"; continue; }
+# Names go into a root shell on the host: only plain ids and folder names pass
+# (the instance id comes from the restored config.php).
+if [[ ! "$IID" =~ ^[a-z0-9]+$ ]]; then
+  echo "  WARNING: odd instance id - appdata folders not scanned"
+  IID=""
+fi
+for APPDIR in ${IID:+$($SSH_CMD "ls $REMOTE_DATA_DIR/appdata_$IID" | grep -vx preview)}; do
+  [[ "$APPDIR" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "  WARNING: skipped odd appdata folder name"; continue; }
   $SSH_CMD "$OCC files:scan-app-data $APPDIR" >/dev/null || echo "  WARNING: files:scan-app-data $APPDIR failed"
 done
 $SSH_CMD "k3s kubectl scale deployment/notify-push -n $NAMESPACE --replicas=1" || true

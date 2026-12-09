@@ -46,7 +46,7 @@ flock -n 7 || { log "rdiff already running - skipped"; exit 0; }
 # Wait for running instance backups (max. 3 h), then check that every instance
 # was backed up successfully and is not empty: rdiff against an empty source
 # would record everything as deleted, and nc_backup_lib.sh removes the stamp
-# when a run starts, so a missing stamp means the last pull failed or was cut
+# right before it changes the copy, so a missing stamp means the last pull failed or was cut
 # off (half-updated mirror). Local and remote sources get the same check
 # (local since 2026-12-09).
 if [ -z "$SRC_HOST" ]; then
@@ -70,8 +70,12 @@ fi
 for inst in $INSTANCES; do
     if [ -z "$SRC_HOST" ]; then STAMP=$(cat "$SRC_PATH/$inst/last-success" 2>/dev/null)
     else STAMP=$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" "cat '$SRC_PATH/$inst/last-success'" </dev/null 2>/dev/null); fi
-    # An empty or unreadable stamp must not count as "today": date -d "" is midnight.
-    if ! STAMP_S=$(date -d "$STAMP" +%s 2>/dev/null) || [ -z "$STAMP" ]; then
+    # The stamp was there a moment ago: gone now means a pull has just started
+    # (or the source went away) - do not version a copy that is changing.
+    [ -n "${STAMP//[[:space:]]/}" ] || fail "stamp of source $inst vanished (pull started or source unreachable)"
+    # Unparsable content must not count as "today" (date -d "" is midnight).
+    if ! [[ "$STAMP" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] \
+        || ! STAMP_S=$(date -d "$STAMP" +%s 2>/dev/null); then
         log "Note: could not read the stamp of source $inst ('$STAMP')"
         continue
     fi
