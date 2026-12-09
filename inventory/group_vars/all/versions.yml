@@ -22,8 +22,8 @@
 k3s_version:                 "v1.37.3+k3s1"   # github.com/k3s-io/k3s/releases
 k3s_sha256:                  "08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c"   # binary "k3s", sha256sum-amd64.txt
 k3s_install_sh_sha256:       "ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"   # install.sh at the tag
-helm_version:                "v4.3.2"         # github.com/helm/helm/releases
-helm_sha256:                 "d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983"   # helm-<v>-linux-amd64.tar.gz
+helm_version:                "v4.3.3"         # github.com/helm/helm/releases
+helm_sha256:                 "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"   # helm-<v>-linux-amd64.tar.gz
 helm_diff_version:           "3.15.16"        # github.com/databus23/helm-diff/releases + checksum below
 helm_diff_sha256:            "41396f43a9cbd78831d72cd28f30e828a2d8f158d0c9c1acacfe1bafbaeb703f"
 ingress_nginx_chart_version: "2.9.1"          # F5 nginx-ingress chart, helm.nginx.com/stable index.yaml
@@ -99,6 +99,8 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #
 # helm_version
 #   Installed from the release tarball, not the v3-only get-helm-3 script.
+#   2026-12-09 v4.3.2 -> v4.3.3 (security release of 2026-12-06, seven GHSAs:
+#   taken at once, the two-week rule does not hold back security fixes).
 #   2026-11-16 v4.3.1 -> v4.3.2 (patch: registry transport fix, x/net and
 #   other dependency bumps).
 #   2026-09-13 v4.2.4 -> v4.3.0: additions only (duration template functions,
