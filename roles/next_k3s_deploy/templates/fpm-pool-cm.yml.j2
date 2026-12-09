@@ -41,7 +41,7 @@ data:
     ; fastcgi_finish_request() and keeps working afterwards. With the default
     ; (no) the limit no longer counted there, and six WebDAV PUT/MKCOL workers
     ; of a sync client spun at ~90 % CPU each for 9 to 24 hours without a
-    ; single syscall (found 2026-12-09, load 8-10 on the smaller instance).
+    ; single syscall (found 2026-12-09, load 8-10 on the larger instance).
     request_terminate_timeout_track_finished = yes
 
     ; --- Pool tuning ---

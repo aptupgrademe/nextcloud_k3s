@@ -5,7 +5,7 @@
 # --- Host resources ---
 # The all-clear only after 10 good cycles (~20 min): a load hovering around the
 # limit sent an alert/succeeded pair on every crossing, 18 mails in one day
-# from one host (found 2026-12-09, hung PHP workers on the smaller instance).
+# from one host (found 2026-12-09, hung PHP workers on the larger instance).
 check system {{ monit_hostname }}
     if loadavg (5min) > {{ monit_loadavg_max }} for 3 cycles then alert
         else if succeeded 10 cycles then alert
