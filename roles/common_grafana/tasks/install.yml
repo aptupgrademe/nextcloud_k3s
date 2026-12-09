@@ -61,6 +61,35 @@
     name: grafana
     state: present
 
+# Since 13.4 the package's post-install script copies its bundled plugins
+# with "cp -a" to /var/lib/grafana/plugins-bundled, so they keep usr_t from
+# /usr/share/grafana. homelab_grafana_t may not execute usr_t there, and the
+# Azure plugin backend died with "permission denied" (found 2026-12-09 at
+# the update to 13.4.0). Every upgrade repeats the copy and restarts the
+# service, so the relabel runs before every start ("+" = as root, "-" = the
+# directory may be missing).
+- name: Grafana | Drop-in directory of grafana-server
+  ansible.builtin.file:
+    path: /etc/systemd/system/grafana-server.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+    setype: systemd_unit_file_t
+
+- name: Grafana | Relabel the bundled plugins before every start (drop-in)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/grafana-server.service.d/10-selinux-plugins-bundled.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (common_grafana): the package copies its bundled
+      # plugins with the wrong SELinux type at every upgrade.
+      [Service]
+      ExecStartPre=-+/usr/sbin/restorecon -R /var/lib/grafana/plugins-bundled
+  notify: restart grafana
+
 
 # Despite its name, grafana_basic_auth_user is simply Grafana's admin login
 # (there is no nginx basic auth in front of /grafana/ any more). The API calls
