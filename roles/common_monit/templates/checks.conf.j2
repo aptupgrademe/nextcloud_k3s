@@ -3,9 +3,14 @@
 # e-mailed automatically via the global `set alert` in monitrc.
 
 # --- Host resources ---
+# The all-clear only after 10 good cycles (~20 min): a load hovering around the
+# limit sent an alert/succeeded pair on every crossing, 18 mails in one day
+# from one host (found 2026-12-09, hung PHP workers on the smaller instance).
 check system {{ monit_hostname }}
     if loadavg (5min) > {{ monit_loadavg_max }} for 3 cycles then alert
+        else if succeeded 10 cycles then alert
     if memory usage > {{ monit_mem_pct_max }}% for 3 cycles then alert
+        else if succeeded 10 cycles then alert
 
 check filesystem rootfs with path /
     if space usage > {{ monit_disk_pct_max }}% then alert
