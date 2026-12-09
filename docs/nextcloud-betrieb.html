@@ -1764,7 +1764,7 @@ k3s kubectl rollout status  deployment/nextcloud -n nextcloud --timeout=300s</co
 
 # Logs, eine Datei pro Lauf
 ls -t /data/backup/nextcloud/logs/ | head
-cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
+cat /data/backup/nextcloud-data/prod-a/last-success   # fehlt, solange ein Lauf läuft oder wenn er scheiterte</code></pre>
 <p style="font-size:13px;color:var(--muted)">
   Die ausgefüllten <code>&lt;env&gt;_backup.sh</code> enthalten echte Hostnamen und
   sind per <code>.gitignore</code> ausgeschlossen, im Repository liegt nur
@@ -1780,7 +1780,7 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
   Sicherung selbst (systemd-Timer nachts, <code>DATA_ROOT</code>/<code>LOGDIR</code> überschrieben, Daten im eigenen
   Speicher), der Backup-PC versioniert nur noch diese Kopie mit <code>SRC=root@&lt;nas&gt;::&lt;pfad&gt;</code>
   (rdiff-backup über SSH, 365 Tage). Mit entfernter Quelle wartet <code>nc_rdiff.sh</code> auf einen laufenden Abruf
-  auf dem NAS und verweigert eine Quelle ohne <code>last-success</code> oder mit leeren Daten. Seit 09.12.2026 gilt das auch für eine lokale Quelle, und <code>nc_backup_lib.sh</code> löscht <code>last-success</code> zu Beginn jedes Laufs: Ein abgebrochener Abruf wird so nie versioniert. Das Alter jedes Quell-Stempels steht im Log, mit Hinweis ab 36&nbsp;Stunden; nach Erfolg schreibt <code>nc_rdiff.sh</code> <code>$LOGDIR/rdiff-last-success</code> (noch ohne Überwachung). Bei großen, bereits
+  auf dem NAS und verweigert eine Quelle ohne <code>last-success</code> oder mit leeren Daten. Seit 09.12.2026 gilt das auch für eine lokale Quelle, und <code>nc_backup_lib.sh</code> löscht <code>last-success</code>, bevor es die Kopie ändert: Ein abgebrochener Abruf wird so nie versioniert. Die Prüfung gilt für alle Instanzen zusammen, ein gescheiterter Abruf stoppt also die Versionierung aller Instanzen bis zum nächsten guten Abruf (nur im Log sichtbar). Das Alter jedes Quell-Stempels steht im Log, mit Hinweis ab 26&nbsp;Stunden; nach Erfolg schreibt <code>nc_rdiff.sh</code> <code>$LOGDIR/rdiff-last-success</code> (noch ohne Überwachung). Bei großen, bereits
   komprimierten Dateien rdiff-backup mit einem <code>--remote-schema</code> ohne <code>ssh -C</code> aufrufen – die
   Kompression kostet dort nur CPU. Details: <code>scripts/nextcloud-backup/README.md</code>.
 </p>

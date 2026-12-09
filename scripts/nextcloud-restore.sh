@@ -92,6 +92,9 @@ $SSH_CMD "command -v k3s >/dev/null" </dev/null || {
 echo "=== Nextcloud Restore: $ENV ($REMOTE_HOST) ==="
 echo "    Source: $BACKUP_DIR"
 echo "    Dump:   $(basename "$DUMP")   Data as of: $(cat "$BACKUP_DIR/last-success" 2>/dev/null || echo unknown)"
+# Since 2026-12-09 the pull removes last-success before it changes the copy:
+# without it the last pull failed or was aborted, and dump and files may not match.
+[[ -s "$BACKUP_DIR/last-success" ]] || echo "    WARNING: no last-success - the last backup run did not finish; check its log first."
 echo "    This OVERWRITES code, data and database on $REMOTE_HOST."
 read -r -p "    Type the environment name ($ENV) to continue: " answer || { echo "Aborted (no confirmation on stdin)."; exit 1; }
 [[ "$answer" == "$ENV" ]] || { echo "Aborted."; exit 1; }
@@ -149,7 +152,9 @@ $SSH_CMD "$OCC files:scan --all"
 # 1.4 s per favicon/avatar request, found 2026-12-04). One run per app folder;
 # preview is skipped (hundreds of thousands of files, no -1 entries there).
 IID="$($SSH_CMD "$OCC config:system:get instanceid" | tr -d '[:space:]')"
+# Names go into a root shell on the host: only plain folder names pass.
 for APPDIR in $($SSH_CMD "ls $REMOTE_DATA_DIR/appdata_$IID" | grep -vx preview); do
+  [[ "$APPDIR" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "  WARNING: skipped odd appdata folder name"; continue; }
   $SSH_CMD "$OCC files:scan-app-data $APPDIR" >/dev/null || echo "  WARNING: files:scan-app-data $APPDIR failed"
 done
 $SSH_CMD "k3s kubectl scale deployment/notify-push -n $NAMESPACE --replicas=1" || true
@@ -183,6 +188,8 @@ if [[ -z "$APPS" ]]; then
   APP_INTEGRITY="occ app:list failed - apps not checked"
 fi
 for APP in $APPS; do
+  # App ids go into a root shell on the host: only plain ids pass.
+  [[ "$APP" =~ ^[a-z0-9_]+$ ]] || { APP_INTEGRITY+="### odd app id skipped"$'\n'; continue; }
   OUT="$($SSH_CMD "$OCC integrity:check-app $APP" </dev/null 2>&1 || true)"
   [[ -n "$OUT" ]] && APP_INTEGRITY+="### $APP"$'\n'"$OUT"$'\n'
 done

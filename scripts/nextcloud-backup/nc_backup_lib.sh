@@ -19,6 +19,8 @@
 # No password here: mariadb-dump (or mysqldump) runs as root via the instance's /root/.my.cnf.
 # Success writes a timestamp to /var/lib/nextcloud-backup/last-success on the
 # instance (Monit alerts when it gets too old) and to <NAME>/last-success.
+# The local stamp is removed before the copy is touched, so it exists only
+# while the copy is complete (nc_rdiff.sh relies on that).
 # =============================================================================
 
 set -o pipefail
@@ -50,10 +52,6 @@ fail() { log "ERROR: $*"; log "=== Backup $NAME ABORTED ==="; exit 1; }
 # Only one run per instance at a time (@reboot and the daily run can overlap).
 exec 9>"/tmp/nc-backup-$NAME.lock"
 flock -n 9 || { log "already running - skipped"; exit 0; }
-# A failed or aborted run must not look like a good one: the local stamp goes
-# now and comes back only at the end. nc_rdiff.sh refuses a source without it,
-# so a half-updated mirror is never versioned (review 2026-12-09).
-rm -f "$BASE/last-success"
 
 log "=== Backup $NAME start ($TARGET) ==="
 
@@ -84,6 +82,12 @@ sync_dir() {
 }
 
 # --- 1. Files, main pass ----------------------------------------------------
+# A failed or aborted run must not look like a good one: the local stamp goes
+# right before the first change to the copy and comes back only at the end.
+# nc_rdiff.sh refuses a source without it, so a half-updated copy is never
+# versioned. An instance that is not reachable at all leaves the copy (and the
+# stamp) untouched (review 2026-12-09).
+rm -f "$BASE/last-success"
 log "--- Pass 1: files (bulk) ---"
 sync_dir "$REMOTE_WWW"  "$BASE/www"
 sync_dir "$REMOTE_DATA" "$BASE/data"

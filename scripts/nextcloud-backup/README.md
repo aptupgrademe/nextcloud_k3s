@@ -74,12 +74,16 @@ SSH_KEY=/root/.ssh/id_rsa
 
 `nc_rdiff.sh` first waits for a running backup of each instance (on the NAS with a remote `SRC`)
 and refuses to run if an instance has no `last-success` or an empty `data/` (versioning an empty
-source would record everything as deleted). `nc_backup_lib.sh` removes `last-success` when a run
-starts and writes it again only at the end, so a failed or aborted pull is never versioned
-(since 2026-12-09; before that only the remote case was checked, and only that the stamp existed).
-The age of each source stamp is logged, with a note when it is older than `MAX_SOURCE_AGE_H` (36).
-After a successful run `nc_rdiff.sh` writes `$LOGDIR/rdiff-last-success` - not in `DST`, where it
-would be versioned as a deleted file. Nothing watches it yet.
+source would record everything as deleted). `nc_backup_lib.sh` removes `last-success` right before
+it starts changing the copy and writes it again only at the end, so a failed or aborted pull is
+never versioned (since 2026-12-09; before that only the remote case was checked, and only that the
+stamp existed). An instance that was not reachable at all keeps its old copy and stamp. The check
+covers all instances together: one failed pull stops the versioning of every instance until the
+next good pull, and only the log says so.
+The age of each source stamp is logged, with a note from `MAX_SOURCE_AGE_H` (26) hours on, so a
+missed nightly pull shows the next day. After a successful run `nc_rdiff.sh` writes
+`$LOGDIR/rdiff-last-success`, next to the run logs (the `DST` tree belongs to rdiff-backup alone).
+Nothing watches it yet.
 
 ## Restore (K3s instance)
 

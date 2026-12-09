@@ -70,9 +70,15 @@ fi
 for inst in $INSTANCES; do
     if [ -z "$SRC_HOST" ]; then STAMP=$(cat "$SRC_PATH/$inst/last-success" 2>/dev/null)
     else STAMP=$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" "cat '$SRC_PATH/$inst/last-success'" </dev/null 2>/dev/null); fi
-    AGE_H=$(( ( $(date +%s) - $(date -d "$STAMP" +%s 2>/dev/null || echo 0) ) / 3600 ))
+    # An empty or unreadable stamp must not count as "today": date -d "" is midnight.
+    if ! STAMP_S=$(date -d "$STAMP" +%s 2>/dev/null) || [ -z "$STAMP" ]; then
+        log "Note: could not read the stamp of source $inst ('$STAMP')"
+        continue
+    fi
+    AGE_H=$(( ( $(date +%s) - STAMP_S ) / 3600 ))
     log "source $inst: last backup $STAMP (${AGE_H} h ago)"
-    [ "$AGE_H" -le "${MAX_SOURCE_AGE_H:-36}" ] || log "Note: source $inst is older than ${MAX_SOURCE_AGE_H:-36} h - is the nightly pull running?"
+    # 26 h: one missed nightly pull shows up on the next day already.
+    [ "$AGE_H" -lt "${MAX_SOURCE_AGE_H:-26}" ] || log "Note: source $inst is ${MAX_SOURCE_AGE_H:-26} h or older - is the nightly pull running?"
 done
 
 log "=== rdiff $SRC -> $DST start ==="
@@ -94,6 +100,6 @@ $RDIFF list increments "$DST" | tail -n 3
 ls -1t "$LOGDIR"/rdiff_*.log | tail -n +$((KEEP_LOGS + 1)) | xargs -r rm -f
 # Own success stamp (since 2026-12-09): nothing else shows when the versioning
 # ran last. Something that watches it can alert when it gets too old. Kept in
-# LOGDIR, not in DST: a file in the mirror would be versioned as deleted.
+# LOGDIR next to the run logs: DST belongs to rdiff-backup alone.
 date '+%F %T' > "$LOGDIR/rdiff-last-success"
 log "=== rdiff successful (${SECONDS}s) ==="

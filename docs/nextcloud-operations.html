@@ -1750,7 +1750,7 @@ k3s kubectl rollout status  deployment/nextcloud -n nextcloud --timeout=300s</co
 
 # Logs, one file per run
 ls -t /data/backup/nextcloud/logs/ | head
-cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
+cat /data/backup/nextcloud-data/prod-a/last-success   # missing while a run is busy or after a failed one</code></pre>
 <p style="font-size:13px;color:var(--muted)">
   The filled-in <code>&lt;env&gt;_backup.sh</code> files contain real hostnames
   and are gitignored; the repository only carries
@@ -1766,7 +1766,7 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
   (systemd timers at night, <code>DATA_ROOT</code>/<code>LOGDIR</code> overrides, data in its own storage),
   and the backup PC only versions that copy with <code>SRC=root@&lt;nas&gt;::&lt;path&gt;</code>
   (rdiff-backup over SSH, 365 days). With a remote source, <code>nc_rdiff.sh</code> waits for a running pull on
-  the NAS and refuses a source without <code>last-success</code> or with empty data. Since 2026-12-09 this also applies to a local source, and <code>nc_backup_lib.sh</code> removes <code>last-success</code> when each run starts, so an aborted pull is never versioned. The age of each source stamp is logged, with a note from 36&nbsp;hours; after a success <code>nc_rdiff.sh</code> writes <code>$LOGDIR/rdiff-last-success</code> (not monitored yet). For large, already
+  the NAS and refuses a source without <code>last-success</code> or with empty data. Since 2026-12-09 this also applies to a local source, and <code>nc_backup_lib.sh</code> removes <code>last-success</code> before it changes the copy, so an aborted pull is never versioned. The check covers all instances together: one failed pull stops the versioning of every instance until the next good pull (visible only in the log). The age of each source stamp is logged, with a note from 26&nbsp;hours; after a success <code>nc_rdiff.sh</code> writes <code>$LOGDIR/rdiff-last-success</code> (not monitored yet). For large, already
   compressed files, call rdiff-backup with a <code>--remote-schema</code> without <code>ssh -C</code>: compression
   only burns CPU there. Details: <code>scripts/nextcloud-backup/README.md</code>.
 </p>
