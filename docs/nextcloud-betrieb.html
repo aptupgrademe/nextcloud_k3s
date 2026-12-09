@@ -285,7 +285,7 @@
 <main>
 
 <h1>Nextcloud – Betriebs&shy;dokumentation</h1>
-<p class="subtitle">Nextcloud 35 auf K3s (AlmaLinux 9) &middot; Letzte Aktualisierung: November 2026</p>
+<p class="subtitle">Nextcloud 35 auf K3s (AlmaLinux 9) &middot; Letzte Aktualisierung: Dezember 2026</p>
 
 <!-- ─────────────────────────── ÜBERBLICK ─────────────────────────────── -->
 <section id="ueberblick">
@@ -575,7 +575,7 @@
 <div class="callout callout-info">
   <strong>IPv6 (optional)</strong>
   Falls der Server eine öffentliche IPv6-Adresse hat, können zusätzlich AAAA-Records
-  für beide Hostnamen angelegt werden. Die Firewall-Regeln (<code>/etc/nftables.conf</code>)
+  für beide Hostnamen angelegt werden. Die Firewall-Regeln (<code>/etc/sysconfig/nftables.conf</code>)
   sind bereits konfiguriert.
 </div>
 
@@ -693,7 +693,7 @@ $OCC notify_push:metrics       # "Active connection count" &gt; 0, sobald Client
   allen Hosts entfernt; die Aufräumrolle <code>common_calico</code> ist seit 21.10.2026 gelöscht.
 </div>
 <p>
-  <code>next_k3s_deploy</code> wendet drei Policies in <code>nextcloud</code> an (siehe Kasten unten) und seit 24.11.2026
+  <code>next_k3s_deploy</code> wendet vier Policies in <code>nextcloud</code> an (siehe Kasten unten) und seit 24.11.2026
   <code>default-deny-all</code> im Namespace <code>default</code> (siehe Sicherheit). Die älteste, <code>collabora-netpol</code>,
   schränkt den Collabora-Pod ein: anders als <code>nextcloud-fpm</code> hat
   Collabora keinen legitimen Grund, jemals direkt auf MariaDB oder Redis
@@ -729,8 +729,8 @@ kubectl delete namespace nptest</code></pre>
 </div>
 <div class="callout callout-warn">
   <strong>Neuen Pod/Service im Namespace <code>nextcloud</code> hinzugefügt?</strong>
-  Eingeschränkt sind Collabora (beide Richtungen), Nextcloud (nur eingehend) und notify_push (beide Richtungen);
-  alles andere im Namespace (z. B. die <code>nextcloud-cron</code>-Pods) bleibt standardmäßig erlaubt. Wird eine NetworkPolicy für einen weiteren
+  Eingeschränkt sind Collabora, Nextcloud, die Wartungs-Jobs (<code>nextcloud-cron-netpol</code>) und notify_push, jeweils in beide Richtungen (Nextcloud ausgehend seit 01.12.2026, <code>nextcloud_egress_policy_enabled</code>);
+  jeder weitere Pod im Namespace bleibt standardmäßig erlaubt. Wird eine NetworkPolicy für einen weiteren
   Pod ergänzt: Policies greifen pro <em>Pod-Label-Selector</em>, nicht nach
   Pod-Name – unbedingt prüfen, ob der <code>podSelector</code> passt, bevor man
   annimmt, eine Policy greife.
@@ -830,7 +830,7 @@ kubectl delete namespace nptest</code></pre>
   </tr>
   <tr>
     <td><code>external-services.yml.j2</code></td>
-    <td>Services + Endpoints für MariaDB, Redis, Grafana</td>
+    <td>Services + Endpoints für MariaDB und Redis (Grafana nur mit <code>grafana_ingress_enabled</code>, Standard aus)</td>
     <td>Verbindung vom Pod zum Host-Dienst</td>
   </tr>
   <tr>
@@ -873,7 +873,8 @@ ansible-vault edit inventory/host_vars/test/vault.yml</code></pre>
 
 <h3>Passwort-Eintrag für unbeaufsichtigte Runs</h3>
 <pre><code># .vault_pass (niemals committen – steht in .gitignore)
-echo "mein-vault-passwort" > .vault_pass
+# Passwort ohne Echo einlesen, so bleibt es aus der Shell-History
+read -rs VP; printf '%s\n' "$VP" > .vault_pass; unset VP; chmod 600 .vault_pass
 # In ansible.cfg einkommentieren:
 # vault_password_file = .vault_pass</code></pre>
 
@@ -885,7 +886,7 @@ echo "mein-vault-passwort" > .vault_pass
   bis zur Erstinstallation) als Dateien unter <code>/etc/secrets</code>, die das Image über die
   <code>_FILE</code>-Variablen liest (z. B. <code>MYSQL_PASSWORD_FILE</code>).
 </p>
-<pre><code># Secret anzeigen (dekodiert):
+<pre><code># Secret anzeigen (dekodiert) - gibt alle Passwörter im Klartext aus, nicht bei geteiltem Bildschirm:
 k3s kubectl get secret nextcloud-secrets -n nextcloud \
   -o jsonpath='{.data}' | python3 -c \
   "import sys,json,base64; [print(k,base64.b64decode(v).decode()) \
@@ -907,7 +908,7 @@ k3s kubectl get secret nextcloud-secrets -n nextcloud \
 nextcloud_image_fpm:       "nextcloud:35.0.3-fpm"       # Nextcloud PHP-FPM
 nextcloud_image_nginx:     "nginx:1.30.8-alpine"        # nginx Sidecar
 nextcloud_image_collabora: "collabora/code:26.04.6.2.1" # Collabora CODE
-nextcloud_image_busybox:   "busybox:1"                  # Init-Container</code></pre>
+nextcloud_image_busybox:   "busybox:1.38.0@sha256:…"    # Init-Container</code></pre>
 
 <h3>Tag-Strategie</h3>
 <table>
@@ -980,7 +981,7 @@ k3s kubectl rollout restart deployment/nextcloud -n nextcloud</code></pre>
 'memcache.local'       => '\\OC\\Memcache\\APCu',
 'memcache.distributed' => '\\OC\\Memcache\\Redis',
 'memcache.locking'     => '\\OC\\Memcache\\Redis',
-'redis' => ['host' => 'redis', 'port' => 6379],
+// 'redis' => [...] steht in redis.config.php (aus dem Secret, mit Passwort)
 
 // Reverse-Proxy
 'trusted_proxies'       => ['10.42.0.0/16'],
@@ -1016,7 +1017,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
   <code>custom.config.php</code>, der FPM-Pool und die nginx-Konfiguration sind ConfigMaps, die per <code>subPath</code>
   eingehängt sind – subPath-Mounts werden einmal beim Container-Start kopiert und danach nie aktualisiert. Bis
   2026-09-24 wirkte eine geänderte ConfigMap erst beim nächsten zufälligen Neustart. Das Pod-Template trägt jetzt
-  <code>checksum/config</code>, einen SHA-256 der drei gerenderten Vorlagen: Ändert sich eine, startet der nächste
+  <code>checksum/config</code>, einen SHA-256 der vier gerenderten Vorlagen (samt Secret): Ändert sich eine, startet der nächste
   Playbook-Lauf den Nextcloud-Pod neu (seit 26.10.2026 als Rolling Update ohne Ausfall). Unveränderte Konfiguration lässt den Pod in
   Ruhe. Was der Pod wirklich nutzt, zeigt die Datei im Container, nicht die ConfigMap.
 </div>
@@ -1053,7 +1054,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
 <div class="callout callout-success">
   <strong>Deployment-Verification (nextcloud_verify)</strong>
   Am Ende von <code>nextcloud-k3s.yml</code> führt die Rolle <code>nextcloud_verify</code>
-  automatisch 38 Smoke-Tests durch: Dienste, K8s-Pods, HTTPS-Erreichbarkeit, Security-Header,
+  automatisch 39 Smoke-Tests durch: Dienste, K8s-Pods, HTTPS-Erreichbarkeit, Security-Header,
   Nextcloud-Status. Nur kritische Fehlschläge (Firewall, K3s, Pods, HTTPS/TLS …) brechen das Play ab, die übrigen stehen im Bericht und in der Mail. Danach prüft <code>common_version_active</code> (seit 19.10.2026), ob jede Version aus <code>versions.yml</code> wirklich läuft: Kubelet, installierte Charts, Images der laufenden Container, Prometheus und Exporter, ausstehender Reboot, Dienste mit altem Code. Es meldet nur, was noch nicht aktiv ist, und bricht nicht ab.
 </div>
 
@@ -1162,7 +1163,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   zu Load, Speicher, Plattenplatz und Inodes, fail2ban (das es zusätzlich
   automatisch neu startet), den übrigen Diensten, ob die Firewall wirklich auf
   Default-Drop steht, K3s-Pods in schlechtem Zustand und TLS-Zertifikaten kurz
-  vor Ablauf. rkhunter, ClamAV, AIDE und dnf-automatic mailen unabhängig davon. Was diese Nachtjobs zwischen 23:00 und 06:30 melden, kommt seit dem 03.12.2026 gesammelt als eine Mail pro Server um 06:30 („Night report“, <code>night-mail</code> und <code>night-digest</code> aus <code>common_msmtp</code>, abschaltbar mit <code>night_mail_digest: false</code>). Der automatische Neustart um 03:30 mailt nicht mehr, der Grund steht im Journal (<code>journalctl -t auto-reboot</code>); eine Mail kommt nur, wenn um 06:00 noch ein Neustart aussteht. SSH-Login- und auditd-Alarme gehen weiter sofort raus. Seit 07.12.2026 versteckt sich ein gescheiterter Job nicht mehr hinter einer übersehenen Mail: Monits Prüfung <code>failed_units</code> mailt, sobald eine systemd-Unit im Zustand failed ist, jeder Nachtbericht beginnt, solange es sie gibt, mit dem Block <strong>STILL OPEN</strong> (gescheiterte Units, überfällige Heartbeats), und der Verify-Lauf prüft das letzte Ergebnis jedes Timer-Jobs (<code>systemd units</code>).
+  vor Ablauf. rkhunter, ClamAV, AIDE und dnf-automatic mailen unabhängig davon. Was diese Nachtjobs zwischen 23:00 und 06:30 melden, kommt seit dem 03.12.2026 gesammelt als eine Mail pro Server um 06:30 („Night report“, <code>night-mail</code> und <code>night-digest</code> aus <code>common_msmtp</code>, abschaltbar mit <code>night_mail_digest: false</code>). Der automatische Neustart um 03:30 mailt nicht mehr, der Grund steht im Journal (<code>journalctl -t auto-reboot</code>); eine Mail kommt nur, wenn um 06:00 noch ein Neustart aussteht. SSH-Login- und auditd-Alarme gehen weiter sofort raus. Seit 08.12.2026 versteckt sich ein gescheiterter Job nicht mehr hinter einer übersehenen Mail: Monits Prüfung <code>failed_units</code> mailt, sobald eine systemd-Unit im Zustand failed ist, jeder Nachtbericht beginnt, solange es sie gibt, mit dem Block <strong>STILL OPEN</strong> (gescheiterte Units, überfällige Heartbeats), und der Verify-Lauf prüft das letzte Ergebnis jedes Timer-Jobs (<code>systemd units</code>).
   <strong>Prometheus dient nur Dashboards und Historie.</strong> Es wertet zwar
   die Regeln in <code>alert.rules.yml</code> aus
   (<code>DiskSpaceLow</code>, <code>DiskSpaceCritical</code>,
@@ -2242,7 +2243,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td>
       <code>nginx-k3s-scanner</code>: Scanner (20× 40x in 60 s);
       <code>nginx-k3s-bad-paths</code>: bekannte Exploit-Pfade (/.env, /.git/, /phpinfo.php – 2 Versuche, 1 h Ban, zählt nicht für recidive);
-      <code>nginx-k3s-grafana-login</code>: Grafana-Login-Brute-Force (5 fehlgeschlagene Logins/HTTP&nbsp;401 in 600&nbsp;s); Seit 20.10.2026 antwortet <code>/grafana</code> zudem nur Adressen aus der SSH-Länderliste (gleiche RIPE-Daten, <code>ssh-geo-update</code> schreibt sie für den Ingress-Controller nach <code>/srv/ingress-admin-geo</code>), sonst 403;
+      <code>nginx-k3s-grafana-login</code>: Grafana-Login-Brute-Force (5 fehlgeschlagene Logins/HTTP&nbsp;401 in 600&nbsp;s); vom 20.10. bis 01.12.2026 antwortete <code>/grafana</code> nur Adressen aus der SSH-Länderliste; seitdem hat Grafana keinen Ingress mehr und ist nur über einen SSH-Tunnel erreichbar;
       <code>recidive</code>: Wiederholungstäter – 3× gebannt in 24 h → 30-Tage-Ban.
       Die Web-Jails ignorieren Anfragen, die eine fremde Seite im Browser des Besuchers ausgelöst hat (<code>Sec-Fetch-Site: cross-site</code>, letztes Feld im Ingress-Log): sonst könnte jede Webseite oder HTML-Mail ihre Besucher sperren lassen (seit 01.12.2026).
       Alle Verify-Tasks laufen per <code>curl --resolve hostname:443:127.0.0.1</code> (Quell-IP 127.0.0.1 ∈ ignoreip → kein Selbst-Ban).
@@ -2273,7 +2274,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Redis</td>
-    <td>Bind auf localhost + Host-IP, nftables auf Pod-CIDR. Seit 24.11.2026 dieselbe systemd-IP-Liste wie bei MariaDB und eine ACL (<code>redis_acl_restrict</code>): der Zugang behält sein Passwort und alle Datenbefehle, die Nextcloud und notify_push brauchen, darf aber keine Admin-Befehle mehr (<code>CONFIG</code>, <code>FLUSHALL</code>, <code>FLUSHDB</code>, <code>DEBUG</code>, <code>SHUTDOWN</code>, <code>MODULE</code>, <code>MONITOR</code>, <code>SAVE</code>/<code>BGSAVE</code>, <code>BGREWRITEAOF</code>, <code>REPLICAOF</code>). Vorher hätte jeder Pod mit dem Passwort z.&nbsp;B. per <code>CONFIG SET</code> Dateien schreiben oder per <code>FLUSHALL</code> alle Dateisperren löschen können.</td>
+    <td>Bind auf localhost + Host-IP, nftables auf Pod-CIDR. Seit 24.11.2026 dieselbe systemd-IP-Liste wie bei MariaDB und eine ACL (<code>redis_acl_restrict</code>): der Zugang behält sein Passwort und alle Datenbefehle, die Nextcloud und notify_push brauchen, darf aber keine Admin-Befehle mehr (<code>CONFIG</code>, <code>FLUSHALL</code>, <code>FLUSHDB</code>, <code>DEBUG</code>, <code>SHUTDOWN</code>, <code>MODULE</code>, <code>MONITOR</code>, <code>SAVE</code>/<code>BGSAVE</code>, <code>BGREWRITEAOF</code>, <code>REPLICAOF</code>/<code>SLAVEOF</code>, <code>SYNC</code>/<code>PSYNC</code>, <code>MIGRATE</code>, <code>RESTORE</code>, <code>FAILOVER</code>, <code>ACL</code>; Liste in <code>redis_acl_denied_commands</code>). Vorher hätte jeder Pod mit dem Passwort z.&nbsp;B. per <code>CONFIG SET</code> Dateien schreiben oder per <code>FLUSHALL</code> alle Dateisperren löschen können.</td>
     <td><code>next_redis</code>, <code>common_firewall</code></td>
   </tr>
   <tr>
@@ -2339,8 +2340,8 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
         Klartext-Env-Var – dasselbe Muster wie beim Blog, hier am 2026-08-20 gespiegelt.
         Seit 24.11.2026 bekommt der Pod das Admin-Passwort nur noch bis zur Installation: sobald <code>config.php</code>
         „installed“ meldet, ist es nicht mehr eingehängt (vorher konnte www-data es die ganze Laufzeit lesen).
-        Passwörter stehen nicht mehr auf Kommandozeilen (<code>ps</code> zeigt sie nicht; Ansible übergibt sie per
-        <code>MYSQL_PWD</code>/<code>REDISCLI_AUTH</code>). Downloads (k3s, Helm, Prometheus, Exporter) werden gegen die
+        Passwörter stehen nicht mehr auf Kommandozeilen (<code>ps</code> zeigt sie nicht; Ansible übergibt das Datenbank-Passwort per
+        <code>MYSQL_PWD</code>). Downloads (k3s, Helm, Prometheus, Exporter) werden gegen die
         sha256-Liste des Releases geprüft.</td>
     <td>alle Rollen</td>
   </tr>
@@ -2443,7 +2444,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td><strong>Zeitlimit für jeden AIDE-Lauf, auch auf EL9</strong> (<code>aide_timeout_prefix</code>, <code>aide_runtime_max_opt</code> in <code>os.yml</code>): AlmaLinux 9.9 bringt dasselbe AIDE 0.19.2 mit, das auf EL10 einmal hing.</td>
-    <td><code>crontab -l | grep aide</code> zeigt <code>timeout 1800</code></td>
+    <td><code>grep timeout /usr/local/sbin/aide-daily-check</code> zeigt <code>timeout 1800</code></td>
     <td>Leere Strings in <code>os.yml</code></td>
   </tr>
   <tr>
@@ -2467,8 +2468,8 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>grafana_ingress_enabled: true</code>, common_firewall, common_grafana, next_k3s_deploy laufen lassen</td>
   </tr>
   <tr>
-    <td><strong>Egress der Nextcloud- und Cron-Pods</strong> (<code>nextcloud_egress_policy_enabled</code>, <code>nextcloud_egress_tcp_ports</code>): DNS, der Host auf 3306/6379/80/443, Collabora auf 9980, das Internet auf 80, 443, 465, 587, 993 (+ <code>mail_smtpport</code>), nie die privaten Netze oder 169.254.169.254. Die Cron-Pods warten 5&nbsp;s vor <code>cron.php</code> (Policy-Startup-Race). Dazu eine Regel in der Forward-Chain: kein Pod erreicht 169.254.0.0/16.</td>
-    <td>App Store (Seite Apps), Push (Benachrichtigung im Desktop-Client), eine Testmail, ein Dokument in Collabora öffnen, Föderation falls genutzt; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- curl -s -m 3 http://169.254.169.254/</code> muss in den Timeout laufen; Cron-Jobs laufen durch (<code>kubectl -n nextcloud get jobs</code>)</td>
+    <td><strong>Egress der Nextcloud- und Cron-Pods</strong> (<code>nextcloud_egress_policy_enabled</code>, <code>nextcloud_egress_tcp_ports</code>): DNS, der Host auf 3306/6379/80/443, Collabora auf 9980, das Internet auf 80, 443, 465, 587, 993 (+ <code>mail_smtpport</code>), nie die privaten Netze oder 169.254.169.254. Die einmaligen Wartungs-Jobs warten 5&nbsp;s vor ihrem Befehl (Policy-Startup-Race); <code>cron.php</code> läuft seit 04.12.2026 im Nextcloud-Pod. Dazu eine Regel in der Forward-Chain: kein Pod erreicht 169.254.0.0/16.</td>
+    <td>App Store (Seite Apps), Push (Benachrichtigung im Desktop-Client), eine Testmail, ein Dokument in Collabora öffnen, Föderation falls genutzt; <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- curl -s -m 3 http://169.254.169.254/</code> muss in den Timeout laufen; <code>cron.php</code> läuft durch (<code>journalctl -t nextcloud-cron --since -15min</code>)</td>
     <td><code>nextcloud_egress_policy_enabled: false</code>; für einen externen Speicher auf einem anderen Port <code>nextcloud_egress_tcp_ports</code> ergänzen</td>
   </tr>
   <tr>
@@ -2478,7 +2479,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td><strong>Ingress-Controller ohne clusterweiten Zugriff auf Secrets</strong> (<code>ingress_rbac_restricted</code>, <code>ingress_watch_namespaces</code>). Die ClusterRole des Charts ließ ihn jedes Secret lesen. common_k3s rendert die RBAC des Charts mit <code>helm template</code>, entfernt <code>secrets</code> und wendet sie unter eigenen Namen an (<code>*-restricted</code>, Role <code>ingress-nginx-secrets</code> in <code>nextcloud</code>).</td>
-    <td><code>kubectl auth can-i list secrets -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-nginx-ingress</code> = no, dasselbe mit <code>-n nextcloud</code> = yes; Seite und Collabora erreichbar, Zertifikate gültig</td>
+    <td><code>kubectl auth can-i list secrets -n kube-system --as=system:serviceaccount:ingress-nginx:ingress-nginx-restricted</code> = no, dasselbe mit <code>-n nextcloud</code> = yes; Seite und Collabora erreichbar, Zertifikate gültig</td>
     <td><code>ingress_rbac_restricted: false</code></td>
   </tr>
   <tr>
@@ -2507,7 +2508,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td>Je Commit (Git-Historie)</td>
   </tr>
   <tr>
-    <td><strong>Code im Pod schreibgeschützt (vorbereitet, aus)</strong> (<code>nextcloud_code_readonly</code>, Branch <code>review-fixes-2026-12-01-h1-readonly</code>): nextcloud-fpm und die Cron-Pods hängen den Code schreibgeschützt ein, nur <code>config/</code>, <code>custom_apps/</code> und die Lock-Datei des Entrypoints bleiben beschreibbar. Neue Image-Versionen kopiert der Init-Container <code>nextcloud-code-sync</code> (Entrypoint mit <code>NEXTCLOUD_UPDATE=1</code>, danach <code>occ upgrade</code>); <code>nextcloud-update.yml</code> führt <code>occ app:update --all</code> im Job <code>nextcloud-maintenance</code> mit Schreibrecht aus.</td>
+    <td><strong>Code im Pod schreibgeschützt (vorbereitet, aus)</strong> (<code>nextcloud_code_readonly</code>, auf <code>main</code>, Standard <code>false</code>): nextcloud-fpm und die Cron-Pods hängen den Code schreibgeschützt ein, nur <code>config/</code>, <code>custom_apps/</code> und die Lock-Datei des Entrypoints bleiben beschreibbar. Neue Image-Versionen kopiert der Init-Container <code>nextcloud-code-sync</code> (Entrypoint mit <code>NEXTCLOUD_UPDATE=1</code>, danach <code>occ upgrade</code>); <code>nextcloud-update.yml</code> führt <code>occ app:update --all</code> im Job <code>nextcloud-maintenance</code> mit Schreibrecht aus.</td>
     <td>Testserver: <code>kubectl -n nextcloud exec deploy/nextcloud -c nextcloud-fpm -- touch /var/www/html/x.php</code> = „Read-only file system“; Anmeldung, Upload, Collabora, Cron-Jobs; eine Update-Probe (Patch-Version anheben: das Log des Init-Containers zeigt „Upgrading“, danach startet der Pod) und ein App-Update über <code>nextcloud-update.yml</code></td>
     <td><code>nextcloud_code_readonly: false</code>, next_k3s_deploy laufen lassen</td>
   </tr>
@@ -2851,8 +2852,7 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
   </tr>
   <tr>
     <td>Kein server_ipv4-Whitelist</td>
-    <td>Die Host-eigene IP wird nur für spezifische Ports akzeptiert (Grafana :3000,
-        kubelet-Probes :10254) – kein blanket ACCEPT, der Spoofing ermöglicht</td>
+    <td>Die Host-eigene IP wird nur für spezifische Ports akzeptiert (kubelet-Probes :10254; Grafana :3000 nicht mehr, seit es nur über einen SSH-Tunnel erreichbar ist) – kein blanket ACCEPT, der Spoofing ermöglicht</td>
   </tr>
   <tr>
     <td>IPv4/IPv6 in einem Regelwerk</td>
@@ -2894,7 +2894,7 @@ nft list set inet filter banned4       # manual bans only (24 h)
 nft list set inet filter scanban4      # Portscan-Sperren (1 h)
 
 # Portscan-Sperre aufheben (z. B. nach einem Test von der eigenen IP)
-nft delete element inet filter scanban4 { 1.2.3.4 }
+nft delete element inet filter scanban4 { 192.0.2.1 }
 nft flush set inet filter scanban4
 
 # Firewall-Regelwerk neu laden (ersetzt nur table inet filter, K3s-Tabellen bleiben)
