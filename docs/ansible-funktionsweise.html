@@ -640,7 +640,7 @@ Die mitgelieferten K3s-Bausteine, die hier keiner braucht (Traefik, ServiceLB, l
 <p><strong><code>common_msmtp</code></strong></p>
 <p><strong>Was:</strong> msmtp als schlanker Ersatz für <code>sendmail</code>.
 <strong>Warum:</strong> cron, rkhunter, ClamAV, dnf-automatic und die Prüfberichte können Mails verschicken.</p>
-<p class="wie"><strong>Wie:</strong> Paket installieren → <code>/etc/msmtprc</code> aus der Vorlage (Relay, Port, Zugang aus dem Vault; Rechte 0600) → Log-Datei einmalig anlegen (<code>file state: touch</code> mit <code>preserve</code>, damit sie nicht jedes Mal als geändert gilt). Kein Dienst: jedes Programm startet msmtp selbst.</p>
+<p class="wie"><strong>Wie:</strong> Paket installieren → <code>/etc/msmtprc</code> aus der Vorlage (Relay, Port, Zugang aus dem Vault; Rechte 0600) → Log-Datei einmalig anlegen (<code>file state: touch</code> mit <code>preserve</code>, damit sie nicht jedes Mal als geändert gilt) → SELinux-Typ <code>sendmail_log_t</code> für das Log (msmtp läuft aus einem Dienst oder Cron-Job in <code>sendmail_t</code>) → Logrotate-Regel (monatlich, 12 Stück) → <code>/etc/msmtp-aliases</code> (lokale Namen wie <code>root</code> → Admin-Adresse) → esmtp/exim entfernen, die dnf als MTA mitzieht → Skripte <code>night-mail</code>/<code>night-digest</code>: Mails der Nachtjobs zwischen 23:00 und 06:30 werden gesammelt und um 06:30 als ein „Night report“ pro Host verschickt (abschaltbar mit <code>night_mail_digest: false</code>). Kein Dienst: jedes Programm startet msmtp selbst.</p>
 </div>
 
 <div class="rolle">

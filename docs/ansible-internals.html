@@ -639,7 +639,7 @@ The bundled K3s components nobody needs here (Traefik, ServiceLB, local-storage 
 <p><strong><code>common_msmtp</code></strong></p>
 <p><strong>What:</strong> msmtp as a lean replacement for <code>sendmail</code>.
 <strong>Why:</strong> cron, rkhunter, ClamAV, dnf-automatic and the check reports can send mail.</p>
-<p class="wie"><strong>How:</strong> install the package → <code>/etc/msmtprc</code> from the template (relay, port, credentials from the vault; mode 0600) → create the log file once (<code>file state: touch</code> with <code>preserve</code>, so it does not count as changed every time). No service: every program starts msmtp itself.</p>
+<p class="wie"><strong>How:</strong> install the package → <code>/etc/msmtprc</code> from the template (relay, port, credentials from the vault; mode 0600) → create the log file once (<code>file state: touch</code> with <code>preserve</code>, so it does not count as changed every time) → SELinux type <code>sendmail_log_t</code> for the log (msmtp runs in <code>sendmail_t</code> when started by a service or cron) → logrotate rule (monthly, 12 kept) → <code>/etc/msmtp-aliases</code> (local names such as <code>root</code> → admin address) → remove esmtp/exim, which dnf pulls in as MTA → scripts <code>night-mail</code>/<code>night-digest</code>: mails of the night jobs between 23:00 and 06:30 are spooled and sent as one "Night report" per host at 06:30 (off with <code>night_mail_digest: false</code>). No service: every program starts msmtp itself.</p>
 </div>
 
 <div class="rolle">

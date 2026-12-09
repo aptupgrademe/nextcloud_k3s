@@ -642,7 +642,7 @@ Les composants fournis avec K3s dont personne n'a besoin ici (Traefik, ServiceLB
 <p><strong><code>common_msmtp</code></strong></p>
 <p><strong>Quoi&nbsp;:</strong> msmtp comme remplaçant léger de <code>sendmail</code>.
 <strong>Pourquoi&nbsp;:</strong> cron, rkhunter, ClamAV, dnf-automatic et les rapports de vérification peuvent envoyer des mails.</p>
-<p class="wie"><strong>Comment&nbsp;:</strong> installer le paquet → <code>/etc/msmtprc</code> depuis le template (relais, port, identifiants du vault&nbsp;; droits 0600) → créer une fois le fichier de journal (<code>file state: touch</code> avec <code>preserve</code>, pour qu'il ne compte pas comme modifié à chaque fois). Pas de service&nbsp;: chaque programme lance msmtp lui-même.</p>
+<p class="wie"><strong>Comment&nbsp;:</strong> installer le paquet → <code>/etc/msmtprc</code> depuis le template (relais, port, identifiants du vault&nbsp;; droits 0600) → créer une fois le fichier de journal (<code>file state: touch</code> avec <code>preserve</code>, pour qu'il ne compte pas comme modifié à chaque fois) → type SELinux <code>sendmail_log_t</code> pour le journal (msmtp lancé par un service ou un job cron tourne dans <code>sendmail_t</code>) → règle logrotate (mensuelle, 12 copies) → <code>/etc/msmtp-aliases</code> (noms locaux comme <code>root</code> → adresse de l’administrateur) → supprimer esmtp/exim, que dnf installe comme MTA → scripts <code>night-mail</code>/<code>night-digest</code>&nbsp;: les mails des jobs de nuit entre 23:00 et 06:30 sont mis de côté et envoyés à 06:30 en un seul «&nbsp;Night report&nbsp;» par hôte (désactivable avec <code>night_mail_digest: false</code>). Pas de service&nbsp;: chaque programme lance msmtp lui-même.</p>
 </div>
 
 <div class="rolle">

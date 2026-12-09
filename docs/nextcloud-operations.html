@@ -1158,7 +1158,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   load, memory, disk space and inodes, fail2ban (which it also auto-restarts),
   the other services, whether the firewall is really default-drop, K3s pods in
   a bad state, and TLS certificates nearing expiry. rkhunter, ClamAV, AIDE and
-  dnf-automatic mail independently of it. What these night jobs report between 23:00 and 06:30 arrives, since 2026-12-03, as one mail per server at 06:30 ("Night report", <code>night-mail</code> and <code>night-digest</code> from <code>common_msmtp</code>, switched off with <code>night_mail_digest: false</code>). The automatic reboot at 03:30 no longer mails; the reason is in the journal (<code>journalctl -t auto-reboot</code>), and a mail only comes when a reboot is still pending at 06:00. SSH login and auditd alerts still go out at once. Since 2026-12-08 a failed job no longer hides behind one missed mail: Monit's <code>failed_units</code> check mails as soon as a systemd unit is in state failed, every night report starts with a <strong>STILL OPEN</strong> block (failed units, overdue heartbeats) for as long as they last, and the verify run checks the last result of every timer job (<code>systemd units</code>).
+  dnf-automatic mail independently of it. What these night jobs report between 23:00 and 06:30 arrives, since 2026-12-03, as one mail per server at 06:30 ("Night report", <code>night-mail</code> and <code>night-digest</code> from <code>common_msmtp</code>, switched off with <code>night_mail_digest: false</code>). The automatic reboot at 03:30 no longer mails; the reason is in the journal (<code>journalctl -t auto-reboot</code>), and a mail only comes when a reboot is still pending at 06:00. SSH login and auditd alerts still go out at once. Since 2026-12-08 a failed job no longer hides behind one missed mail: Monit's <code>failed_units</code> check mails as soon as a systemd unit is in state failed, every night report starts with a <strong>STILL OPEN</strong> block (failed units, overdue heartbeats) for as long as they last, and the verify run checks the last result of every timer job (<code>systemd units</code>). Since 2026-12-06 mail to local names (for example <code>root</code> from crond) goes to the admin address through <code>/etc/msmtp-aliases</code>; esmtp (EL9) and exim (EL10), which dnf had pulled in as the MTA for fail2ban, are removed since 2026-12-07 – msmtp provides <code>sendmail</code>.
   <strong>Prometheus is for dashboards and history only.</strong> It does
   evaluate the rules in <code>alert.rules.yml</code>
   (<code>DiskSpaceLow</code>, <code>DiskSpaceCritical</code>,
@@ -1393,7 +1393,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   (<code>https://127.0.0.1:10250/metrics/cadvisor</code>, Prometheus job <code>kubelet_cadvisor</code>, using the token
   of the ServiceAccount <code>prometheus-scraper</code>, which may only read <code>nodes/metrics</code>) and
   <strong>kube-state-metrics</strong> v2.20.0 in <code>kube-system</code> (NodePort 30808, local only, job
-  <code>kube_state_metrics</code>). The dashboard lives in the repo (<code>roles/common_grafana/files/container-resources.json</code>).
+  <code>kube_state_metrics</code>; liveness/readiness probes with a 5&nbsp;s timeout since 2026-12-08 – with the default of 1&nbsp;s, Ansible runs and the nightly AIDE scan caused about 45 probe failures a day and restarts of a healthy pod). The dashboard lives in the repo (<code>roles/common_grafana/files/container-resources.json</code>).
 </p>
 <table>
   <tr><th>Panel</th><th>What you read</th></tr>
@@ -2296,7 +2296,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Watchdog</td>
-    <td>Monit checks every 2 min: services (fail2ban with auto-restart, sshd, k3s, exporters, Grafana, and since 2026-10-20 the host MariaDB and Redis), firewall (nftables default-drop), K3s pods, disk/load/RAM; e-mails only on state change (silent while healthy). Mail via the msmtp relay but on port 465/implicit SSL (Monit 6 has no STARTTLS) Since 2026-10-19 Monit runs in a systemd sandbox (no writes below /usr, /boot, /etc, no home directories, private /tmp, no kernel tunables/modules/logs; exposure 9.6 → 7.1), deliberately without NoNewPrivileges. msmtp started by a service or cron job runs in <code>sendmail_t</code>; its log <code>/var/log/msmtp.log</code> is therefore labelled <code>sendmail_log_t</code> (since 2026-12-08, before that the log line was denied while the mail still went out). Since 2026-12-09 the all-clear for load and memory only comes after 10 good cycles (~20 min): a load hovering around the limit used to send an alert/all-clear pair on every crossing (18 mails in one day from one host).</td>
+    <td>Monit checks every 2 min: services (fail2ban with auto-restart, sshd, k3s, exporters, Grafana, and since 2026-10-20 the host MariaDB and Redis), firewall (nftables default-drop), K3s pods, disk/load/RAM; e-mails only on state change (silent while healthy). Mail via the msmtp relay but on port 465/implicit SSL (Monit 6 has no STARTTLS) Since 2026-10-19 Monit runs in a systemd sandbox (no writes below /usr, /boot, /etc, no home directories, private /tmp, no kernel tunables/modules/logs; exposure 9.6 → 7.1), deliberately without NoNewPrivileges. msmtp started by a service or cron job runs in <code>sendmail_t</code>; its log <code>/var/log/msmtp.log</code> is therefore labelled <code>sendmail_log_t</code> (since 2026-12-08, before that the log line was denied while the mail still went out). Since 2026-12-09 the all-clear for load and memory only comes after 10 good cycles (~20 min): a load hovering around the limit used to send an alert/all-clear pair on every crossing (18 mails in one day from one host). Since 2026-12-07 Monit also watches the size of the K3s datastore: an alert when <code>state.db</code> grows past 150&nbsp;MB or <code>state.db-wal</code> past 200&nbsp;MB (first look for the cause, e.g. a looping helm-install job; the cleanup steps are in the comment of <code>checks.conf.j2</code>).</td>
     <td><code>common_monit</code></td>
   </tr>
   <tr>
@@ -2306,8 +2306,13 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Log rotation</td>
-    <td>Grafana (daily, 14 days), fail2ban (daily, 14 days), rkhunter (weekly, 8 weeks) – all compressed</td>
-    <td><code>common_logrotate</code></td>
+    <td>Grafana (daily, 14 days), Prometheus (daily, 14 days), fail2ban (daily, 14 days), rkhunter (weekly, 8 weeks), and since 2026-12-08 <code>/var/log/msmtp.log</code> (monthly, 12 months) – all compressed</td>
+    <td><code>common_logrotate</code>, <code>common_msmtp</code></td>
+  </tr>
+  <tr>
+    <td>TRIM / page cache</td>
+    <td>Weekly TRIM through <code>fstrim.timer</code> (util-linux). The provider image had put two scripts into <code>/etc/cron.hourly</code>: <code>free</code> (<code>drop_caches</code>, threw away 5–6&nbsp;GB of page cache every hour) and <code>fstrim</code>; both are removed since 2026-12-06.</td>
+    <td><code>common_sysctl</code></td>
   </tr>
   <tr>
     <td>Secrets</td>
