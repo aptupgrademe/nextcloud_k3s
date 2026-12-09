@@ -167,6 +167,14 @@ ingress_http2_enabled: true
 # it, connections of old workers are cut, including running downloads and uploads.
 ingress_worker_shutdown_timeout: ""
 
+# TLS measuring log (2026-12-09): before ssl-protocols goes to TLS 1.3 only, log
+# every HTTPS request that did NOT negotiate TLS 1.3 - exactly the clients that
+# would fail then. One extra line in the ingress log, starting with "tls-probe"
+# (no client address, no path), so it never matches the fail2ban filters (they
+# need "<HOST> - - [" at the start). Loki keeps it via the pod logs (job="pods",
+# container="nginx-ingress"). Off again once the question is answered.
+ingress_tls_probe_log: true
+
 # =============================================================================
 # Kubernetes API access for the kubernetes.core modules (k8s, k8s_info, helm,
 # helm_repository). They run on the host itself and use the K3s admin

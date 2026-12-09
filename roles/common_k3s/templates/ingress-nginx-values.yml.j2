@@ -135,6 +135,22 @@ controller:
             default                     "";
         }
         limit_req_zone "$wp_search_by_arg$wp_search_by_path" zone=wp_search:10m rate=2r/s;
+{% if ingress_tls_probe_log | default(false) | bool %}
+
+        # TLS measuring log (ingress_tls_probe_log, group_vars): a second
+        # line for every HTTPS request without TLS 1.3. Plain HTTP has an
+        # empty $ssl_protocol and is not logged. No address, no path: only
+        # what tells which client would break with TLS 1.3 only. The main
+        # access_log of the controller (log-format above) stays as it is;
+        # both are http-level, so nginx writes both.
+        map $ssl_protocol $tls_probe_log {
+            ""        0;
+            "TLSv1.3" 0;
+            default   1;
+        }
+        log_format tls_probe 'tls-probe $ssl_protocol $ssl_cipher $server_protocol $host $status "$http_user_agent"';
+        access_log /dev/stdout tls_probe if=$tls_probe_log;
+{% endif %}
 {% if ingress_http3_enabled | bool %}
 
         # HTTP/3 (ingress_http3_enabled): the Ingress snippets add
