@@ -72,15 +72,21 @@ SSH_KEY=/root/.ssh/id_rsa
 15 13 * * * SRC=root@nas::/storage/nextcloud /data/backup/nextcloud/nc_rdiff.sh
 ```
 
-With a remote `SRC`, `nc_rdiff.sh` first waits on the NAS for a running backup of each instance
+`nc_rdiff.sh` first waits for a running backup of each instance (on the NAS with a remote `SRC`)
 and refuses to run if an instance has no `last-success` or an empty `data/` (versioning an empty
-source would record everything as deleted).
+source would record everything as deleted). `nc_backup_lib.sh` removes `last-success` when a run
+starts and writes it again only at the end, so a failed or aborted pull is never versioned
+(since 2026-12-09; before that only the remote case was checked, and only that the stamp existed).
+The age of each source stamp is logged, with a note when it is older than `MAX_SOURCE_AGE_H` (36).
+After a successful run `nc_rdiff.sh` writes `$LOGDIR/rdiff-last-success` - not in `DST`, where it
+would be versioned as a deleted file. Nothing watches it yet.
 
 ## Restore (K3s instance)
 
 ```bash
 B=/data/backup/nextcloud-data/prod-a          # or an older state from rdiff:
-# rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /tmp/prod-a-3d
+# rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /data/restore/prod-a-3d
+#   (not /tmp: an older state is easily several hundred GB)
 ssh root@HOST 'k3s kubectl scale deploy/nextcloud -n nextcloud --replicas=0'
 rsync -a --no-D --chmod=ug-s --delete $B/www/  root@HOST:/srv/nextcloud-www/
 rsync -a --no-D --chmod=ug-s --delete $B/data/ root@HOST:/data/
@@ -93,6 +99,7 @@ ssh root@HOST 'k3s kubectl scale deploy/nextcloud -n nextcloud --replicas=1'
 #                                  (files:scan skips appdata; unscanned folders stay at size -1 and are
 #                                  rescanned on every request - found 2026-12-04)
 #   occ integrity:check-core      (empty = the restored code is the release)
+#   occ integrity:check-app <app> for every enabled app (nextcloud-restore.sh does both)
 ```
 
 The backup copies are owned by the backup user (owners can't be kept without
@@ -107,8 +114,9 @@ root), hence the `chown` to www-data (33). On a native install use
   target with `nosuid,nodev,noexec` as well (fstab of the backup machine).
   The live copies on the backup machines must be updated by hand.
 - **The restore brings the code back.** A web shell in `www/` returns with it,
-  so `scripts/nextcloud-restore.sh` runs `occ integrity:check-core` at the end
-  and prints a warning if the code differs from the release.
+  so `scripts/nextcloud-restore.sh` runs `occ integrity:check-core` and, since
+  2026-12-09, `occ integrity:check-app` for every enabled app at the end, and
+  prints a warning if the code differs from the signed releases.
 - **Backup key gate (prepared, not active).** The backup machines log in as
   root with an unrestricted key. `common_ssh` can install
   `/usr/local/sbin/backup-gate` (`ssh_backup_gate_enabled: true`), a forced

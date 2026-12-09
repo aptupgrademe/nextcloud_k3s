@@ -1780,7 +1780,7 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
   Sicherung selbst (systemd-Timer nachts, <code>DATA_ROOT</code>/<code>LOGDIR</code> überschrieben, Daten im eigenen
   Speicher), der Backup-PC versioniert nur noch diese Kopie mit <code>SRC=root@&lt;nas&gt;::&lt;pfad&gt;</code>
   (rdiff-backup über SSH, 365 Tage). Mit entfernter Quelle wartet <code>nc_rdiff.sh</code> auf einen laufenden Abruf
-  auf dem NAS und verweigert eine Quelle ohne <code>last-success</code> oder mit leeren Daten. Bei großen, bereits
+  auf dem NAS und verweigert eine Quelle ohne <code>last-success</code> oder mit leeren Daten. Seit 09.12.2026 gilt das auch für eine lokale Quelle, und <code>nc_backup_lib.sh</code> löscht <code>last-success</code> zu Beginn jedes Laufs: Ein abgebrochener Abruf wird so nie versioniert. Das Alter jedes Quell-Stempels steht im Log, mit Hinweis ab 36&nbsp;Stunden; nach Erfolg schreibt <code>nc_rdiff.sh</code> <code>$LOGDIR/rdiff-last-success</code> (noch ohne Überwachung). Bei großen, bereits
   komprimierten Dateien rdiff-backup mit einem <code>--remote-schema</code> ohne <code>ssh -C</code> aufrufen – die
   Kompression kostet dort nur CPU. Details: <code>scripts/nextcloud-backup/README.md</code>.
 </p>
@@ -1791,7 +1791,9 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
   <code>/data/backup/nextcloud-data/&lt;env&gt;/</code> mit dem neuesten Dump zurück.
   Vorher muss man den Namen der Instanz eintippen, und Hosts ohne K3s lehnt das
   Skript ab. Für einen älteren Stand diesen zuerst aus rdiff wiederherstellen und
-  <code>BACKUP_DIR</code> darauf zeigen lassen.
+  <code>BACKUP_DIR</code> darauf zeigen lassen (nicht nach <code>/tmp</code>: ein alter Stand ist schnell mehrere Hundert&nbsp;GB groß).
+  Am Ende prüft das Skript den Kern mit <code>occ integrity:check-core</code> und seit 09.12.2026 jede aktive App
+  mit <code>occ integrity:check-app</code> gegen ihre Signatur (einige Minuten) und warnt bei Abweichungen.
 </p>
 <ol class="steps">
   <li>
@@ -1803,8 +1805,8 @@ cat /data/backup/nextcloud-data/prod-a/last-success</code></pre>
     <pre><code>cd ~/nextcloud_k3s
 ./scripts/nextcloud-restore.sh prod-a
 # älterer Stand, z. B. von vor 3 Tagen:
-rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /tmp/prod-a-3d
-BACKUP_DIR=/tmp/prod-a-3d ./scripts/nextcloud-restore.sh prod-a</code></pre>
+rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod-a /data/restore/prod-a-3d
+BACKUP_DIR=/data/restore/prod-a-3d ./scripts/nextcloud-restore.sh prod-a</code></pre>
     <p style="font-size:13px;color:var(--muted)">
       Ablauf: Wartungsmodus an → Pod stoppen → App-Dateien per rsync → Nutzerdaten per rsync →
       SQL-Import → Besitzrechte korrigieren → Pod starten → data-fingerprint → files:scan → Wartungsmodus aus

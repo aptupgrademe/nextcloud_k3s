@@ -3,7 +3,8 @@
 #
 # Usage:
 #   ./nextcloud-restore.sh <environment>
-#   BACKUP_DIR=/tmp/prod-a-3d ./nextcloud-restore.sh prod-a   # an older state from rdiff
+#   BACKUP_DIR=/data/restore/prod-a-3d ./nextcloud-restore.sh prod-a   # an older state from rdiff
+#   (not /tmp: an older state is easily several hundred GB, /tmp is often small or tmpfs)
 #
 # Environments:  any host name of the Ansible inventory (e.g. test)
 #
@@ -20,7 +21,8 @@
 #
 # Backup and restore copy no device/special files and no setuid/setgid bits
 # (--no-D --chmod=ug-s, security review M7). After the restore, occ
-# integrity:check-core shows whether the restored code matches the release.
+# integrity:check-core and integrity:check-app (every enabled app, since
+# 2026-12-09) show whether the restored code matches the signed releases.
 #
 # What is NOT restored:
 #   - Redis cache (ephemeral, rebuilt automatically)
@@ -168,6 +170,28 @@ if [[ -n "$INTEGRITY" ]]; then
   echo "update explains can be a web shell from before the backup."
 else
   echo "  core: clean"
+fi
+# The apps come back from the backup too (apps/ and custom_apps/ in www/).
+# Since 2026-12-09 every enabled app is checked against its own signature
+# (a few seconds per app, about 4 minutes for 46 apps). Apps without a
+# signature of their own report here every time; the nightly check skips them
+# via nextcloud_integrity_skip_apps.
+APPS="$($SSH_CMD "$OCC app:list --enabled --output=json" </dev/null 2>/dev/null \
+  | python3 -I -c 'import json,sys; print(" ".join(sorted(json.load(sys.stdin)["enabled"])))' 2>/dev/null || true)"
+APP_INTEGRITY=""
+if [[ -z "$APPS" ]]; then
+  APP_INTEGRITY="occ app:list failed - apps not checked"
+fi
+for APP in $APPS; do
+  OUT="$($SSH_CMD "$OCC integrity:check-app $APP" </dev/null 2>&1 || true)"
+  [[ -n "$OUT" ]] && APP_INTEGRITY+="### $APP"$'\n'"$OUT"$'\n'
+done
+if [[ -n "$APP_INTEGRITY" ]]; then
+  echo "$APP_INTEGRITY"
+  echo "WARNING: apps differ from their signed release (see above). Apps listed in"
+  echo "nextcloud_integrity_skip_apps have no signature and always show up here."
+else
+  echo "  apps: clean"
 fi
 
 echo ""

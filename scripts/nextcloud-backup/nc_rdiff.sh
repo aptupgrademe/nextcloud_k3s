@@ -43,24 +43,37 @@ fail() { log "ERROR: $*"; log "=== rdiff ABORTED ==="; exit 1; }
 exec 7>/tmp/nc-rdiff.lock
 flock -n 7 || { log "rdiff already running - skipped"; exit 0; }
 
-# Wait for running instance backups (max. 3 h), then hold the locks.
+# Wait for running instance backups (max. 3 h), then check that every instance
+# was backed up successfully and is not empty: rdiff against an empty source
+# would record everything as deleted, and nc_backup_lib.sh removes the stamp
+# when a run starts, so a missing stamp means the last pull failed or was cut
+# off (half-updated mirror). Local and remote sources get the same check
+# (local since 2026-12-09).
 if [ -z "$SRC_HOST" ]; then
     fd=10
     for inst in $INSTANCES; do
         eval "exec $fd>/tmp/nc-backup-$inst.lock"
         flock -w 10800 $fd || fail "backup $inst running for over 3 h - rdiff skipped"
         fd=$((fd + 1))
+        test -s "$SRC_PATH/$inst/last-success" && test -n "$(ls -A "$SRC_PATH/$inst/data" 2>/dev/null)" \
+            || fail "source $SRC_PATH/$inst not ready (last backup failed or empty)"
     done
 else
-    # Remote source: wait on the source machine for running backups and check that
-    # every instance was backed up successfully and is not empty (rdiff against an empty
-    # source would record everything as deleted).
     for inst in $INSTANCES; do
         ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" \
             "flock -w 10800 /tmp/nc-backup-$inst.lock true && test -s '$SRC_PATH/$inst/last-success' && test -n \"\$(ls -A '$SRC_PATH/$inst/data' 2>/dev/null)\"" \
-            || fail "source $SRC_HOST:$SRC_PATH/$inst not ready (backup running, failed or empty)"
+            </dev/null || fail "source $SRC_HOST:$SRC_PATH/$inst not ready (backup running, failed or empty)"
     done
 fi
+# An old stamp is not an error (the pull may have been off for a day), but it
+# belongs in the log: the version made now is only as new as the stamp.
+for inst in $INSTANCES; do
+    if [ -z "$SRC_HOST" ]; then STAMP=$(cat "$SRC_PATH/$inst/last-success" 2>/dev/null)
+    else STAMP=$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" "cat '$SRC_PATH/$inst/last-success'" </dev/null 2>/dev/null); fi
+    AGE_H=$(( ( $(date +%s) - $(date -d "$STAMP" +%s 2>/dev/null || echo 0) ) / 3600 ))
+    log "source $inst: last backup $STAMP (${AGE_H} h ago)"
+    [ "$AGE_H" -le "${MAX_SOURCE_AGE_H:-36}" ] || log "Note: source $inst is older than ${MAX_SOURCE_AGE_H:-36} h - is the nightly pull running?"
+done
 
 log "=== rdiff $SRC -> $DST start ==="
 # Version only the listed instances, ignore every other folder in $SRC.
@@ -79,4 +92,8 @@ if ! OUT=$($RDIFF --force remove increments --older-than "$KEEP" "$DST" 2>&1); t
 else [ -n "$OUT" ] && echo "$OUT"; fi
 $RDIFF list increments "$DST" | tail -n 3
 ls -1t "$LOGDIR"/rdiff_*.log | tail -n +$((KEEP_LOGS + 1)) | xargs -r rm -f
+# Own success stamp (since 2026-12-09): nothing else shows when the versioning
+# ran last. Something that watches it can alert when it gets too old. Kept in
+# LOGDIR, not in DST: a file in the mirror would be versioned as deleted.
+date '+%F %T' > "$LOGDIR/rdiff-last-success"
 log "=== rdiff successful (${SECONDS}s) ==="

@@ -50,6 +50,10 @@ fail() { log "ERROR: $*"; log "=== Backup $NAME ABORTED ==="; exit 1; }
 # Only one run per instance at a time (@reboot and the daily run can overlap).
 exec 9>"/tmp/nc-backup-$NAME.lock"
 flock -n 9 || { log "already running - skipped"; exit 0; }
+# A failed or aborted run must not look like a good one: the local stamp goes
+# now and comes back only at the end. nc_rdiff.sh refuses a source without it,
+# so a half-updated mirror is never versioned (review 2026-12-09).
+rm -f "$BASE/last-success"
 
 log "=== Backup $NAME start ($TARGET) ==="
 
