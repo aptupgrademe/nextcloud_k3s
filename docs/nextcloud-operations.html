@@ -2238,7 +2238,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>HTTP – TLS</td>
-    <td>TLS 1.2/1.3; <code>ssl_session_tickets off</code> (forward secrecy enforced); <code>ssl-prefer-server-ciphers: false</code>; ECDSA P-256 leaf certificate (instead of RSA 2048 &ndash; cheaper handshake at equal security). TLS measuring log (since 2026-12-09, <code>ingress_tls_probe_log</code>): every HTTPS request without TLS 1.3 gets a second ingress log line <code>tls-probe &lt;protocol&gt; &lt;cipher&gt; &lt;HTTP version&gt; &lt;host&gt; &lt;status&gt; "&lt;user agent&gt;"</code>, without address or path, in Loki under <code>{container="nginx-ingress"} |= "tls-probe "</code>. It shows which clients would break with TLS 1.3 only; the fail2ban filters never match it. Switched off again once that is answered.</td>
+    <td>TLS 1.2/1.3 (since 2026-12-10 one instance accepts TLS 1.3 only: <code>ingress_ssl_protocols: "TLSv1.3"</code> in its host_vars); <code>ssl_session_tickets off</code> (forward secrecy enforced); <code>ssl-prefer-server-ciphers: false</code>; ECDSA P-256 leaf certificate (instead of RSA 2048 &ndash; cheaper handshake at equal security). TLS measuring log (since 2026-12-09, <code>ingress_tls_probe_log</code>): every HTTPS request without TLS 1.3 gets a second ingress log line <code>tls-probe &lt;protocol&gt; &lt;cipher&gt; &lt;HTTP version&gt; &lt;host&gt; &lt;status&gt; "&lt;user agent&gt;"</code>, without address or path, in Loki under <code>{container="nginx-ingress"} |= "tls-probe "</code>. It shows which clients would break with TLS 1.3 only; the fail2ban filters never match it. Switched off again once that is answered.</td>
     <td><code>common_k3s</code> → nginx-ingress Helm values</td>
   </tr>
   <tr>

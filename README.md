@@ -183,7 +183,7 @@ Without it they silently kept watching a dead file.
 
 | Setting | Value |
 |---|---|
-| Protocols | TLS 1.2 + 1.3 only |
+| Protocols | TLS 1.2 + 1.3 only; TLS 1.3 only per host with `ingress_ssl_protocols` |
 | Key exchange | ECDHE only; hybrid post-quantum `X25519MLKEM768` offered first (OpenSSL 3.5 default) |
 | OCSP Stapling | off on purpose – Let's Encrypt retired OCSP; revocation works via CRLs and short lifetimes |
 | `ssl_session_tickets` | off (Perfect Forward Secrecy) |
