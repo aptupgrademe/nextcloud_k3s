@@ -120,6 +120,11 @@ rules = [
         ' [1h])))',
         100, "gt",
         "Ein Dienst oder Container hat in der letzten Stunde über 100 Fehler-/Warnzeilen geschrieben (normal: höchstens ~40) – Explore: sum by (unit, container) (count_over_time({job=~\"journal|pods\"} |~ \"(?i)error|warn|failed\" [1h])).",
+        # Only a flood that goes on: one start burst stays in the 1 h window
+        # for exactly an hour, so every nightly reboot raised this alert and
+        # its all-clear (2026-12-11). Price: a real flood is reported about
+        # 70 minutes later.
+        for_="70m",
     ),
     # Loopback guard (common_firewall): the kernel logs "nftables LO-GUARD"
     # only when a process that is not root or a monitoring user opens a
