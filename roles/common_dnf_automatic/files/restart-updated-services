@@ -14,7 +14,15 @@ SKIP='^(dbus.*|dbus-broker|systemd-.*|user@.*|user-runtime-dir@.*|getty@.*|seria
 MAIL_TO="${1:-root}"
 # night-mail (common_msmtp) spools the mail for the night report (2026-12-03)
 MAILER=/usr/local/sbin/night-mail; [ -x "$MAILER" ] || MAILER=/usr/bin/mail
-mapfile -t units < <(/usr/bin/needs-restarting -s 2>/dev/null | sed 's/\.service$//' | sort -u)
+# needs-restarting exits 0 or 1; anything else is a failure. Until 2026-12-11 that
+# looked like "nothing to restart" and the heartbeat stayed fresh.
+list=$(/usr/bin/needs-restarting -s 2>/dev/null); rc=$?
+if [ "$rc" -gt 1 ]; then
+    echo "restart-updated-services: needs-restarting -s failed (rc=$rc)" >&2
+    exit 1
+fi
+[ -n "$list" ] || exit 0
+mapfile -t units < <(printf '%s\n' "$list" | sed 's/\.service$//' | sort -u)
 [ ${#units[@]} -eq 0 ] && exit 0
 
 done_ok=(); failed=(); skipped=()
