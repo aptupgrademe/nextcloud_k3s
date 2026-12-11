@@ -8,6 +8,8 @@ name: Lint
   push:
   pull_request:
 
+# Actions are pinned by commit (a tag can be moved) and gitleaks by checksum.
+# Renovate raises the action pins; raise the gitleaks version and checksum by hand.
 permissions:
   contents: read
 
@@ -15,19 +17,20 @@ jobs:
   ansible-lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # Reads .ansible-lint / .ansible-lint-ignore and installs the
       # collections pinned in requirements.yml.
-      - uses: ansible/ansible-lint@v26.10.0
+      - uses: ansible/ansible-lint@fac2489f3e4ccffa83a40b839770abbf4ab52327  # v26.10.0
 
   gitleaks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0   # whole history, not just the last commit
       - name: Scan the full git history for secrets
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
-            | tar xz gitleaks
+          curl -sSfLo gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c -
+          tar xzf gitleaks.tgz gitleaks
           ./gitleaks git --redact --verbose .
