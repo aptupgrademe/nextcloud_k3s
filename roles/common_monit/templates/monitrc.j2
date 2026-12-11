@@ -32,8 +32,10 @@ set mail-format {
            -- Monit watchdog
 }
 
-# All state changes go here by default (fail, recover, restart, ...).
-set alert {{ monit_mail }}
+# All state changes go here by default (fail, recover, restart, ...), except
+# "instance" = Monit itself started or stopped: every planned nightly reboot
+# mailed that (2026-12-11). Price: no mail when somebody stops Monit.
+set alert {{ monit_mail }} not on { instance }
 
 # --- Local status interface (needed for the `monit` CLI) ---
 # A unix socket only root can open (since 2026-12-01, security review H3).
