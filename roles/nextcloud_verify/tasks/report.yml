@@ -246,6 +246,14 @@
       - _r_installed | bool
       - _r_env | bool
       - _r_config | bool
+      # Since 2026-12-11 also these: a run must not end green while SELinux
+      # confines nothing, the data folder is reachable or fail2ban is down.
+      - _r_data | bool
+      - _r_protections | bool
+      - _r_selinux | bool
+      - _r_pod_selinux | bool
+      - _r_daemon_dom | bool
+      - _r_f2b_svc | bool
     quiet: true
     fail_msg: >-
       {{ _r ~ _b }}Critical checks failed – see report above for details.{{ _z }}
