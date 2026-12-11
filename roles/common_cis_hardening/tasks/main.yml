@@ -506,7 +506,7 @@
   ansible.builtin.user:
     name: almalinux
     shell: /sbin/nologin
-  when: (getent_passwd | default({})).get('almalinux') is not none
+  when: (ansible_facts['getent_passwd'] | default({})).get('almalinux') is not none
 
 # -----------------------------------------------------------------------------
 # Unused services/packages
