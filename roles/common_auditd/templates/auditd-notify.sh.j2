@@ -37,9 +37,14 @@ MAILTO="{{ email }}"
 HOST="$(hostname -f 2>/dev/null || hostname)"
 MAIL_BIN="/usr/bin/mail"
 
+# Events that are not mailed yet. ausearch moves its checkpoint when it READS
+# an event, so a failed mail used to lose the alert for good (found
+# 2026-12-11). The report waits here until mail(1) has accepted it.
+PENDING="$STATE_DIR/unsent-report"
+
+umask 077
 mkdir -p "$STATE_DIR"
 
-report=""
 for key in $KEYS; do
     ckpt="$STATE_DIR/${key}.chk"
 
@@ -66,14 +71,11 @@ for key in $KEYS; do
         /type=CONFIG_CHANGE/ && /op=add_rule/ && /exe=\/usr\/sbin\/auditctl / { next }
         /[^[:space:]]/ { print "----\n" $0 }')"
     if [ -n "$new" ]; then
-        report="${report}
-
-################## key: ${key} ##################
-${new}"
+        printf '\n################## key: %s ##################\n%s\n' "$key" "$new" >> "$PENDING" || exit 1
     fi
 done
 
-if [ -n "$report" ]; then
+if [ -s "$PENDING" ]; then
     {
         echo "auditd detected changes to security-critical files that should"
         echo "essentially never change during normal operation, on ${HOST}."
@@ -81,6 +83,7 @@ if [ -n "$report" ]; then
         echo "If this was your own admin action or an Ansible run, ignore it."
         echo "Otherwise investigate immediately – e.g. a write to the k3s"
         echo "manifests directory can silently deploy a workload into the cluster."
-        echo "${report}"
-    } | "$MAIL_BIN" -s "[${HOST}] AUDIT ALERT: critical audit key changed" "$MAILTO"
+        cat "$PENDING"
+    } | "$MAIL_BIN" -s "[${HOST}] AUDIT ALERT: critical audit key changed" "$MAILTO" && rm -f "$PENDING" || exit 1
+    # Not sent: exit 1, no heartbeat, the next run tries again.
 fi
