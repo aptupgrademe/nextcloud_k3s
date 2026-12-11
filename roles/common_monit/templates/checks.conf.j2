@@ -61,9 +61,10 @@ check program firewall with path "/usr/local/sbin/monit-check-firewall.sh"
     if status != 0 then alert
 {% if 'k3s' in monit_present_services %}
 
-# --- K3s workloads in a bad state ---
+# --- K3s workloads in a bad state, or the K3s API not answering ---
+# 5 cycles (~10 min): the script also reports pods that are only starting.
 check program k3s_pods with path "/usr/local/sbin/monit-check-pods.sh"
-    if status != 0 then alert
+    if status != 0 for 5 cycles then alert
 
 # --- K3s datastore (SQLite/kine) growing ---
 # A helm-install job in an endless loop (v1.37.3, 2026-12-05) wrote a new
