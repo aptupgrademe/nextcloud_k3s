@@ -418,7 +418,7 @@ ingress_nginx_chart_version: "2.9.1"
 cert_manager_chart_version:  "1.21.3"
 
 # Container images
-nextcloud_image_fpm:  "nextcloud:35.0.3-fpm"
+nextcloud_image_fpm:  "nextcloud:35.0.4-fpm"
 ```
 
 ---
