@@ -50,7 +50,7 @@
   when: grafana_ds_check.status == 404
 
 
-# The imports download dashboard JSON to /tmp, read it back and POST it with
+# The imports download dashboard JSON to download_dir, read it back and POST it with
 # overwrite: true on every run - there is no state to compare, and in --check
 # the download is skipped, so the read-back would fail. --check skips them.
 - name: Grafana | Import dashboards (skipped in --check)
@@ -59,8 +59,24 @@
     # force: false = download only when the file is not there yet. Since
     # 2026-12-01 (review N9) every dashboard is pinned to a revision and its
     # SHA-256 (versions.yml, grafana_dashboard_*): "latest" imported whatever
-    # grafana.com served that day, unchecked. A file in /tmp with another
+    # grafana.com served that day, unchecked. A kept file with another
     # checksum is downloaded again; a download with the wrong one fails.
+    # The files are kept in download_dir (root only) as a cache; until
+    # 2026-12-11 they lay in /tmp under fixed names (the blog moved on 2026-12-02).
+    - name: Grafana | Download directory (root only)
+      ansible.builtin.file:
+        path: "{{ download_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Grafana | Remove the dashboard copies older versions of this role left in /tmp
+      ansible.builtin.file:
+        path: "/tmp/grafana-dashboard-{{ item }}.json"
+        state: absent
+      loop: [1860, 4912, 7362, 25545]
+
     # -----------------------------------------------------------------------------
     # Dashboard 1860 – Node Exporter Full
     # -----------------------------------------------------------------------------
@@ -68,13 +84,13 @@
       ansible.builtin.get_url:
         url: "https://grafana.com/api/dashboards/1860/revisions/{{ grafana_dashboard_1860_revision }}/download"
         checksum: "sha256:{{ grafana_dashboard_1860_sha256 }}"
-        dest: /tmp/grafana-dashboard-1860.json
+        dest: "{{ download_dir }}/grafana-dashboard-1860.json"
         mode: "0644"
         force: false          # skip download if file already present
 
     - name: Grafana | Read dashboard JSON from remote host
       ansible.builtin.slurp:
-        src: /tmp/grafana-dashboard-1860.json
+        src: "{{ download_dir }}/grafana-dashboard-1860.json"
       register: dashboard_1860_raw
 
     - name: Grafana | Import dashboard 1860 via Grafana API
@@ -177,13 +193,13 @@
       ansible.builtin.get_url:
         url: "https://grafana.com/api/dashboards/7362/revisions/{{ grafana_dashboard_7362_revision }}/download"
         checksum: "sha256:{{ grafana_dashboard_7362_sha256 }}"
-        dest: /tmp/grafana-dashboard-7362.json
+        dest: "{{ download_dir }}/grafana-dashboard-7362.json"
         mode: "0644"
         force: false
 
     - name: Grafana | Read dashboard JSON 7362 from remote host
       ansible.builtin.slurp:
-        src: /tmp/grafana-dashboard-7362.json
+        src: "{{ download_dir }}/grafana-dashboard-7362.json"
       register: dashboard_7362_raw
 
     - name: Grafana | Import dashboard 7362 via Grafana API
@@ -222,18 +238,13 @@
       ansible.builtin.get_url:
         url: "https://grafana.com/api/dashboards/25545/revisions/{{ grafana_dashboard_25545_revision }}/download"
         checksum: "sha256:{{ grafana_dashboard_25545_sha256 }}"
-        dest: /tmp/grafana-dashboard-25545.json
+        dest: "{{ download_dir }}/grafana-dashboard-25545.json"
         mode: "0644"
         force: false
 
-    - name: Grafana | Remove the old dashboard 4912 download
-      ansible.builtin.file:
-        path: /tmp/grafana-dashboard-4912.json
-        state: absent
-
     - name: Grafana | Read dashboard JSON 25545 from remote host
       ansible.builtin.slurp:
-        src: /tmp/grafana-dashboard-25545.json
+        src: "{{ download_dir }}/grafana-dashboard-25545.json"
       register: dashboard_25545_raw
 
     - name: Grafana | Import dashboard 25545 via Grafana API
