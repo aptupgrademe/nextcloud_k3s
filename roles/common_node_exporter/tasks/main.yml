@@ -232,11 +232,11 @@
 # sandbox every night since the drop-in came, and no alert came. Seeding the
 # file once with the rollout time turns "never written" into "overdue after
 # max_age". creates= leaves files of jobs that already report untouched.
-- name: Node Exporter | Seed heartbeats of the systemd timer jobs that never reported
+- name: Node Exporter | Seed heartbeats of the jobs that never reported
   ansible.builtin.command:
     cmd: "/usr/local/sbin/heartbeat-mark {{ item.task }} {{ item.max_age }}"
     creates: "/var/lib/node_exporter/textfile/heartbeat_{{ item.task }}.prom"
-  loop: "{{ heartbeat_units_active }}"
+  loop: "{{ heartbeat_units_active + heartbeat_self_reporting_active }}"
   loop_control:
     label: "{{ item.task }}"
 

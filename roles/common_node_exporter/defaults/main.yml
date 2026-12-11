@@ -14,9 +14,31 @@ heartbeat_units:
   - {unit: ssh-geo-update.service,            task: ssh_geo_update,    max_age: 691200}
   - {unit: dnf-automatic-install.service,     task: dnf_automatic,     max_age: 108000}
 
+# Jobs that call heartbeat-mark themselves (crontab line or script of the role
+# named behind it). Listed here only so that their first heartbeat is seeded
+# too (tasks/main.yml) - until 2026-12-11 only the timer jobs above were, so a
+# cron job that never ran once on a new host stayed unnoticed. Same task name
+# and max_age as in the job itself; a new job with a heartbeat belongs here.
+heartbeat_self_reporting:
+  - {task: aide_check,          max_age: 108000}   # common_cis_hardening
+  - {task: aide_update,         max_age: 108000}   # common_cis_hardening
+  - {task: rkhunter,            max_age: 108000}   # common_rkhunter
+  - {task: auditd_notify,       max_age: 1800}     # common_auditd
+  - {task: restart_services,    max_age: 108000}   # common_dnf_automatic
+  - {task: vendor_repos,        max_age: 108000}   # common_dnf_automatic, only with dnf_automatic_vendor_repos
+  - {task: night_digest,        max_age: 108000}   # common_msmtp
+  - {task: clamav,              max_age: 108000}   # common_clamav
+  - {task: nextcloud_integrity, max_age: 108000}   # next_config
+  - {task: nextcloud_cron,      max_age: 7200}     # next_k3s_deploy
+
 # The SSH country filter is optional (fw_ssh_geo_countries). Without it there is no
 # ssh-geo-update job, so its heartbeat must not be seeded either - otherwise the
 # "job overdue" alert fires after max_age (found 2026-11-22 on the test host).
 heartbeat_units_active: >-
   {{ heartbeat_units if (fw_ssh_geo_countries | default([]) | length > 0)
      else (heartbeat_units | rejectattr('task', 'equalto', 'ssh_geo_update') | list) }}
+
+# The vendor repository job only exists where repositories are listed.
+heartbeat_self_reporting_active: >-
+  {{ heartbeat_self_reporting if (dnf_automatic_vendor_repos | default([]) | length > 0)
+     else (heartbeat_self_reporting | rejectattr('task', 'equalto', 'vendor_repos') | list) }}
