@@ -448,7 +448,7 @@
   During an update, <code>occ upgrade</code> runs automatically.</p>
 
   <h4>Container 2: <code>nginx</code></h4>
-  <p>nginx sidecar (<code>nginx:1.30.8-alpine</code>) on port 80. Serves
+  <p>nginx sidecar (<code>nginx:1.30.9-alpine</code>) on port 80. Serves
   static requests directly from the shared volume; PHP requests are forwarded via
   FastCGI to port 9000. TLS is already terminated by nginx-ingress (F5) –
   nginx only speaks plain HTTP.</p>
@@ -901,7 +901,7 @@ k3s kubectl get secret nextcloud-secrets -n nextcloud \
 
 <pre><code># inventory/group_vars/all/versions.yml
 nextcloud_image_fpm:       "nextcloud:35.0.4-fpm"       # Nextcloud PHP-FPM
-nextcloud_image_nginx:     "nginx:1.30.8-alpine"        # nginx Sidecar
+nextcloud_image_nginx:     "nginx:1.30.9-alpine"        # nginx Sidecar
 nextcloud_image_collabora: "collabora/code:26.04.6.2.1" # Collabora CODE
 nextcloud_image_busybox:   "busybox:1.38.0@sha256:…"    # Init container</code></pre>
 
@@ -919,9 +919,9 @@ nextcloud_image_busybox:   "busybox:1.38.0@sha256:…"    # Init container</code
     <td>Change required in <code>versions.yml</code> (Renovate: only after approval)</td>
   </tr>
   <tr>
-    <td><code>1.30.8-alpine</code></td>
+    <td><code>1.30.9-alpine</code></td>
     <td>nginx stable branch, pinned to the exact patch so a rebuild under the same tag isn't silently skipped</td>
-    <td><code>nginx:1.30.8-alpine</code> (current)</td>
+    <td><code>nginx:1.30.9-alpine</code> (current)</td>
   </tr>
   <tr>
     <td><code>26.04.6.2.1</code></td>
@@ -1050,7 +1050,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
   <strong>Deployment Verification (nextcloud_verify)</strong>
   At the end of <code>nextcloud-k3s.yml</code> the role <code>nextcloud_verify</code>
   automatically runs 39 smoke tests: services, K8s pods, HTTPS reachability, security headers,
-  Nextcloud status. Only critical failures (firewall, K3s, pods, HTTPS/TLS …) stop the play; the others are listed in the report and the mail. Afterwards <code>common_version_active</code> (since 2026-10-19) checks that every version from <code>versions.yml</code> is really running: kubelet, deployed charts, images of running containers, Prometheus and exporters, pending reboot, services on old code. It reports only what is not active yet and never stops the play.
+  Nextcloud status. Only critical failures (firewall, fail2ban, K3s, pods, HTTPS/TLS, since 2026-12-11 also SELinux and a reachable data folder …) stop the play; the others are listed in the report and the mail. Afterwards <code>common_version_active</code> (since 2026-10-19) checks that every version from <code>versions.yml</code> is really running: kubelet, deployed charts, images of running containers, Prometheus and exporters, pending reboot, services on old code. It reports only what is not active yet and never stops the play.
 </div>
 
 <h3>Idempotent Re-Run (e.g. After Config Change)</h3>
@@ -1230,7 +1230,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <table>
   <tr><th>Time</th><th>Sender</th><th>A mail comes when …</th><th>Delivery</th></tr>
   <tr><td>every 2 min</td><td><code>ssh-login-alert</code></td><td>an SSH login came from an address outside the allowlist</td><td>immediately</td></tr>
-  <tr><td>every 10 min</td><td><code>auditd-notify</code></td><td>an audit event with a critical key was recorded</td><td>immediately, also at night</td></tr>
+  <tr><td>every 10 min</td><td><code>auditd-notify</code></td><td>an audit event with a critical key was recorded</td><td>immediately, also at night; if sending fails, again every 10 min (since 2026-12-11)</td></tr>
   <tr><td>every 2 min</td><td>Monit</td><td>a service fails or recovers, a systemd unit is in state failed, disk/RAM/load are over the limit, firewall, fail2ban sets or pods look wrong, a certificate is valid for less than 21 days, the last backup is older than 3 days or msmtp logs a delivery error</td><td>immediately; one mail on failure, one on recovery (for RAM and load since 2026-12-09 only after 10 good cycles, ~20 min); no mail when Monit itself starts or stops (since 2026-12-11)</td></tr>
   <tr><td>continuous</td><td>Grafana (Prometheus and Loki rules)</td><td>an alert rule fires: disk, memory, containers, PHP-FPM, background jobs, overdue heartbeat, Trivy scan, SELinux AVC, OOM kill, missing logs …</td><td>after 30 s; "Fehler-Budget (Logs)" (error budget) since 2026-12-11 only when it lasts 70 min, so that a reboot raises no alert; repeated every 4 h while firing; "Resolved" when it clears</td></tr>
   <tr><td>once a week</td><td>Grafana, "Lebenszeichen: Mailweg Grafana"</td><td>always, on purpose. If it does not arrive from a server, that server's mail path is broken</td><td>immediately</td></tr>
@@ -1440,7 +1440,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   <tr><td>PHP-FPM: Anfragen warten</td><td>&gt; 0</td><td>the listen queue stays non-empty for 5 min – pm.max_children too small (since 2026-10-21)</td></tr>
   <tr><td>PHP-FPM: alle Worker belegt</td><td>&gt; 0</td><td><code>pm.max_children</code> was reached (since 2026-10-26)</td></tr>
   <tr><td>PHP-FPM: über 80 % der Worker belegt</td><td>80 %</td><td>early warning on rising load, 5 min (since 2026-10-26)</td></tr>
-  <tr><td>Regelmäßiger Job meldet sich nicht</td><td>max. age per job</td><td>AIDE, rkhunter, ClamAV, the auditd notifier, the SSH login alert, the geo list, dnf-automatic and others write a timestamp after every successful run (<code>heartbeat-mark</code>); missing for longer than allowed = the job no longer runs (since 2026-10-26). The systemd timer jobs get a starting value at rollout, so a job that never succeeded alerts too (2026-10-30)</td></tr>
+  <tr><td>Regelmäßiger Job meldet sich nicht</td><td>max. age per job</td><td>AIDE, rkhunter, ClamAV, the auditd notifier, the SSH login alert, the geo list, dnf-automatic and others write a timestamp after every successful run (<code>heartbeat-mark</code>); missing for longer than allowed = the job no longer runs (since 2026-10-26). The jobs get a starting value at rollout, so a job that never succeeded alerts too (timer jobs since 2026-10-30, cron jobs since 2026-12-11)</td></tr>
   <tr><td>Lebenszeichen: Mailweg Grafana</td><td>always</td><td>fires on purpose, one mail per week per host; if it is missing on Monday, Grafana's mail path is broken (since 2026-10-26)</td></tr>
   <tr><td>Trivy-Scan veraltet</td><td>36 h</td><td>the nightly scan did not run</td></tr>
   <tr><td>Nextcloud: Hintergrundjobs laufen nicht</td><td>30 min</td><td>no successful run of <code>/usr/local/sbin/nextcloud-cron</code> (heartbeat <code>nextcloud_cron</code>; cron.php hangs or fails, no ready pod, or a pause file <code>/run/nextcloud-cron.pause</code> left behind; a run is ended after <code>nextcloud_cron_deadline_seconds</code>, default 1 h)</td></tr>
@@ -2298,7 +2298,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Watchdog</td>
-    <td>Monit checks every 2 min: services (fail2ban with auto-restart, sshd, k3s, exporters, Grafana, and since 2026-10-20 the host MariaDB and Redis), firewall (nftables default-drop), K3s pods, disk/load/RAM; e-mails only on state change (silent while healthy). Mail via the msmtp relay but on port 465/implicit SSL (Monit 6 has no STARTTLS) Since 2026-10-19 Monit runs in a systemd sandbox (no writes below /usr, /boot, /etc, no home directories, private /tmp, no kernel tunables/modules/logs; exposure 9.6 → 7.1), deliberately without NoNewPrivileges. msmtp started by a service or cron job runs in <code>sendmail_t</code>; its log <code>/var/log/msmtp.log</code> is therefore labelled <code>sendmail_log_t</code> (since 2026-12-08, before that the log line was denied while the mail still went out). Since 2026-12-09 the all-clear for load and memory only comes after 10 good cycles (~20 min): a load hovering around the limit used to send an alert/all-clear pair on every crossing (18 mails in one day from one host). Since 2026-12-07 Monit also watches the size of the K3s datastore: an alert when <code>state.db</code> grows past 150&nbsp;MB or <code>state.db-wal</code> past 200&nbsp;MB (first look for the cause, e.g. a looping helm-install job; the cleanup steps are in the comment of <code>checks.conf.j2</code>).</td>
+    <td>Monit checks every 2 min: services (fail2ban with auto-restart, sshd, k3s, exporters, Grafana, and since 2026-10-20 the host MariaDB and Redis), firewall (nftables default-drop), K3s pods (not running or not ready for 10 min, or no answer from the K3s API), disk/load/RAM; e-mails only on state change (silent while healthy). Mail via the msmtp relay but on port 465/implicit SSL (Monit 6 has no STARTTLS) Since 2026-10-19 Monit runs in a systemd sandbox (no writes below /usr, /boot, /etc, no home directories, private /tmp, no kernel tunables/modules/logs; exposure 9.6 → 7.1), deliberately without NoNewPrivileges. msmtp started by a service or cron job runs in <code>sendmail_t</code>; its log <code>/var/log/msmtp.log</code> is therefore labelled <code>sendmail_log_t</code> (since 2026-12-08, before that the log line was denied while the mail still went out). Since 2026-12-09 the all-clear for load and memory only comes after 10 good cycles (~20 min): a load hovering around the limit used to send an alert/all-clear pair on every crossing (18 mails in one day from one host). Since 2026-12-07 Monit also watches the size of the K3s datastore: an alert when <code>state.db</code> grows past 150&nbsp;MB or <code>state.db-wal</code> past 200&nbsp;MB (first look for the cause, e.g. a looping helm-install job; the cleanup steps are in the comment of <code>checks.conf.j2</code>).</td>
     <td><code>common_monit</code></td>
   </tr>
   <tr>
@@ -2794,7 +2794,8 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
   replaces only <code>table inet filter</code> in one atomic transaction, and the
   drop-in <code>/etc/systemd/system/nftables.service.d/10-own-table-only.conf</code>
   scopes <code>reload</code>/<code>stop</code> the same way, so
-  <code>systemctl reload nftables</code> is safe.
+  <code>systemctl reload nftables</code> leaves the cluster alone. It does empty the
+  fail2ban sets, so restart fail2ban right after it: that applies all active bans again.
 </div>
 <table>
   <tr><th>Feature</th><th>Detail</th></tr>
@@ -2876,8 +2877,9 @@ nft list set inet filter scanban4      # port-scan bans (1 h)
 nft delete element inet filter scanban4 { 192.0.2.1 }
 nft flush set inet filter scanban4
 
-# Reload firewall ruleset (only replaces table inet filter, K3s tables stay)
-systemctl reload nftables</code></pre>
+# Reload firewall ruleset (only replaces table inet filter, K3s tables stay);
+# the fail2ban restart puts the active bans back into the emptied sets
+systemctl reload nftables &amp;&amp; systemctl restart fail2ban</code></pre>
 
 <h3>Important Security Notes</h3>
 <div class="callout callout-danger">
