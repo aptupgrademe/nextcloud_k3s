@@ -3,29 +3,36 @@
 # Database maintenance
 # -----------------------------------------------------------------------------
 #
-# Part 2 of next_config: two occ maintenance commands that Nextcloud's admin
-# overview otherwise nags about. Both are idempotent by themselves - they
-# check what is missing and do nothing when everything is in place.
+# Part 2 of next_config: the occ commands for missing indices, columns and
+# primary keys that Nextcloud's admin overview otherwise nags about after some
+# updates (columns and primary keys were missing until 2026-12-14, review N9).
+# Each is idempotent by itself - it checks what is missing and does nothing
+# when everything is in place.
 
-- name: DB | Add missing database indices (occ db:add-missing-indices)
+- name: DB | Add missing indices, columns and primary keys (occ db:add-missing-*)
   ansible.builtin.command: >
     k3s kubectl exec deployment/nextcloud
     --namespace nextcloud
     --container nextcloud-fpm
     --
     runuser -u www-data -- php /var/www/html/occ
-    db:add-missing-indices --no-interaction
-  register: occ_indices
+    db:add-missing-{{ item }} --no-interaction
+  loop: [indices, columns, primary-keys]
+  register: occ_db_missing
+  # Inside a loop, the registered name means the result of the current item.
   changed_when: >
-    'Adding' in occ_indices.stdout or
-    'Creating' in occ_indices.stdout
-  failed_when: occ_indices.rc != 0
+    'Adding' in occ_db_missing.stdout or
+    'Creating' in occ_db_missing.stdout
+  failed_when: occ_db_missing.rc != 0
 
-- name: DB | Show db:add-missing-indices output
+- name: DB | Show db:add-missing-* output
   ansible.builtin.debug:
-    var: occ_indices.stdout_lines
+    msg: "{{ item.item }}: {{ item.stdout_lines }}"
+  loop: "{{ occ_db_missing.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
   # default([]): in a --check run the occ command above is skipped (it writes)
-  when: occ_indices.stdout_lines | default([]) | length > 0
+  when: item.stdout_lines | default([]) | length > 0
 
 
 # -----------------------------------------------------------------------------
