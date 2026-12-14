@@ -21,6 +21,26 @@
 #   loop over a host_vars list  each app in nextcloud_apps_disabled /
 #                  _enabled is one loop item
 
+# next_config switches password_policy, richdocuments and previewgenerator on
+# unconditionally, and notify_push.yml does the same for notify_push. One of
+# them in nextcloud_apps_disabled was switched off here and on again there on
+# every run - password_policy was off in between on 2026-12-07 (review N4,
+# 2026-12-14). Stop before anything is changed.
+- name: Apps | The app lists do not contradict each other or the roles
+  ansible.builtin.assert:
+    that:
+      - nextcloud_apps_enabled | intersect(nextcloud_apps_disabled) | length == 0
+      - nextcloud_apps_disabled | intersect(_apps_forced_on) | length == 0
+    fail_msg: >-
+      In both lists: {{ nextcloud_apps_enabled | intersect(nextcloud_apps_disabled) }}.
+      Disabled, but switched on by a role: {{ nextcloud_apps_disabled | intersect(_apps_forced_on) }}.
+    quiet: true
+  vars:
+    _apps_forced_on: >-
+      {{ ['password_policy', 'richdocuments', 'previewgenerator']
+         + (['notify_push'] if nextcloud_notify_push_enabled | bool else []) }}
+  when: nextcloud_apps_manage | bool
+
 - name: Apps | Wait for the nextcloud deployment to be ready
   ansible.builtin.command: >-
     k3s kubectl rollout status deployment/nextcloud -n nextcloud --timeout=600s
