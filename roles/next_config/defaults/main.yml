@@ -1,11 +1,4 @@
 ---
-# UNUSED since the repair became unconditional (see db_maintenance.yml): no
-# task reads nextcloud_run_repair any more, "occ maintenance:repair
-# --include-expensive" now runs on every play. Kept only so an old host_vars
-# override does not look like a typo; safe to delete together with any such
-# override.
-nextcloud_run_repair: false
-
 # Password policy (tasks/password_policy.yml). Applies to every Nextcloud host;
 # override per host in host_vars if one instance needs different rules.
 # type = how Nextcloud 34 stores the value (typed app config).

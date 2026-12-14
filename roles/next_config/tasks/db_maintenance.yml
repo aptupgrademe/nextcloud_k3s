@@ -38,8 +38,8 @@
 # -----------------------------------------------------------------------------
 # MIME type migrations + expensive repairs – always run, idempotent
 # The command detects what needs doing and skips already-done steps.
-# It takes < 5 s on a small instance.  Previously opt-in via
-# nextcloud_run_repair; now unconditional so the admin panel warning
+# It takes < 5 s on a small instance.  Previously opt-in (a switch removed
+# 2026-12-14); now unconditional so the admin panel warning
 # "MIME-Type-Migrationen verfügbar" never appears after a playbook run.
 # -----------------------------------------------------------------------------
 - name: DB | Run MIME type migrations and repairs (occ maintenance:repair --include-expensive)

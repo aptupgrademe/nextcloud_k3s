@@ -2,8 +2,6 @@
 # defaults/ = lowest-priority role variables. verify_f2ban_min_jails is only a
 # lower bound: this repo runs 7 jails (common_fail2ban jail.local),
 # this role accepts 2 before reporting it.
-# verify_cert_min_days is currently not read by any task.
 
-verify_cert_min_days: 30
 verify_http_timeout: 15
 verify_f2ban_min_jails: 2
