@@ -212,6 +212,33 @@
           ansible.builtin.include_tasks: roles/next_k3s_deploy/tasks/wait_old_pods_gone.yml
           when: occ_upgrade is changed or app_update is changed
 
+        # notify_push runs the binary from the app directory on the www volume.
+        # app:update writes the new binary there, but the running process stays
+        # the old one until next_k3s_deploy rolls the pod (its annotation carries
+        # the app version) - app and push server in different versions until
+        # then (review N3, 2026-12-14). Restart it here and run the self-test.
+        - name: Update | Restart notify_push after an update of its app
+          ansible.builtin.command: k3s kubectl rollout restart deployment/notify-push --namespace {{ nc_ns }}
+          when: &np_updated
+            - nextcloud_notify_push_enabled | default(false) | bool
+            - app_update is changed
+            - app_update.stdout_lines | select('search', '^notify_push .*updated$') | list | length > 0
+          changed_when: true
+
+        - name: Update | Wait for the notify_push rollout
+          ansible.builtin.command: k3s kubectl rollout status deployment/notify-push --namespace {{ nc_ns }} --timeout=180s
+          when: *np_updated
+          changed_when: false
+
+        - name: Update | notify_push self-test after the restart
+          ansible.builtin.command: "{{ occ }} notify_push:self-test"
+          when: *np_updated
+          changed_when: false
+          retries: 6           # the push server needs a moment after the rollout
+          delay: 10
+          register: np_selftest
+          until: np_selftest.rc == 0
+
         # ---------------------------------------------------------------------
         # 4. Post-check: the same health conditions as before the update
         # ---------------------------------------------------------------------

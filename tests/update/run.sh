@@ -39,6 +39,7 @@ $group:
       ansible_connection: local
       ansible_python_interpreter: $(command -v python3)
       nextcloud_data_dir: $sim/data
+      nextcloud_hostname: sim.invalid   # entry-point probes: no answer, never fail the run
 EOF
   SIM=$sim SCENARIO=$sc REBUILT=$rebuilt PATH=$sim/bin:$PATH ANSIBLE_CONFIG=$REPO/ansible.cfg \
     ansible-playbook -i "$sim/inventory.yml" "$REPO/$pb-update.yml" --limit sim \
@@ -64,6 +65,8 @@ scenario nextcloud maintenance_before    maintenance_before ""         2  True  
 scenario nextcloud upgrade_fails         upgrade_fails      ""         2  True   "occ_upgrade"                            "maintenance:mode"
 scenario nextcloud apps_fail             apps_fail          ""         2  False  "maintenance:mode_--off"                 ""
 scenario nextcloud rollout_fails         rollout_fails      nextcloud  2  False  "restart_deployment/nextcloud"           "occ_upgrade"
+scenario nextcloud np_updated            np_updated         ""         0  False  "restart_deployment/notify-push,push:self-test" "" -e nextcloud_notify_push_enabled=true
+scenario nextcloud np_not_updated        ""                 ""         0  False  ""                                       "deployment/notify-push,push:self-test" -e nextcloud_notify_push_enabled=true
 scenario nextcloud check_mode            ""                 nextcloud  0  False  ""                                       "pull,rollout,occ_upgrade" --check
 
 [ "$FAIL" = 0 ] && echo "== PASSED" || echo "== FAILED"

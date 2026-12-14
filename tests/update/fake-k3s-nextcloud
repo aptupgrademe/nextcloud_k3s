@@ -6,6 +6,7 @@ matters is logged to $SIM/calls.log. $SCENARIO selects the fault:
   upgrade_fails       occ upgrade aborts half-way (maintenance on, DB upgrade pending)
   apps_fail           occ app:update fails after a completed upgrade (maintenance left on)
   rollout_fails       rollout status times out
+  np_updated          occ app:update updates notify_push (restart + self-test expected)
 """
 import json, os, sys
 
@@ -35,6 +36,8 @@ if a[0] == "exec":
     elif occ[0] == "app:update" and sc == "apps_fail":
         st.update(maintenance=True); save()
         print("app update crashed", file=sys.stderr); sys.exit(1)
+    elif occ[0] == "app:update" and sc == "np_updated":
+        print("notify_push new version available: 1.3.1\nnotify_push updated")
     elif occ[0] == "maintenance:mode":
         st["maintenance"] = occ[1] != "--off"
     save(); sys.exit(0)
@@ -53,4 +56,7 @@ if a[0] == "get" and "-o" in a and a[a.index("-o") + 1] == "json":
         items = [{"metadata": {"labels": {"app": n}}, "status": {"containerStatuses":
                   [{"imageID": f"{ref(i)}@sha256:RUN"} for i in imgs]}} for n, imgs in deps]
     print(json.dumps({"items": items})); sys.exit(0)
+# wait_old_pods_gone.yml: no pod is terminating.
+if a[0] == "get" and any("deletionTimestamp" in x for x in a):
+    sys.exit(0)
 print("NAME READY STATUS\nnextcloud-x 1/1 Running")
