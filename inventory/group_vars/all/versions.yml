@@ -28,7 +28,7 @@ helm_diff_version:           "3.15.16"        # github.com/databus23/helm-diff/r
 helm_diff_sha256:            "41396f43a9cbd78831d72cd28f30e828a2d8f158d0c9c1acacfe1bafbaeb703f"
 ingress_nginx_chart_version: "2.9.2"          # F5 nginx-ingress chart, helm.nginx.com/stable index.yaml
 cert_manager_chart_version:  "1.21.3"         # charts.jetstack.io index.yaml (listed there as v1.21.3)
-kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.20.0"  # github.com/kubernetes/kube-state-metrics/releases
+kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0"  # github.com/kubernetes/kube-state-metrics/releases
 
 # --- Nextcloud containers -------------------------------------------------------
 nextcloud_image_fpm:          "nextcloud:35.0.4-fpm"         # majors one at a time (35 -> 36)
@@ -59,12 +59,12 @@ nextcloud_redis_stream:       "7"                            # AppStream module 
 # new hash fails the download - on purpose.
 node_exporter_version:         "1.13.1"   # github.com/prometheus/node_exporter/releases
 node_exporter_sha256:          "5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477"
-prometheus_version:            "3.16.0"   # github.com/prometheus/prometheus/releases
-prometheus_sha256:             "68727009472a2c02e1ff7f062fd5b3e637285bffc8fc2d340c76fb449d6e0f34"
+prometheus_version:            "3.17.0"   # github.com/prometheus/prometheus/releases
+prometheus_sha256:             "9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427"
 mysqld_exporter_version:       "0.21.0"   # host MariaDB of the Nextcloud servers
 mysqld_exporter_sha256:        "dc38d4173ab07d1e2ec8699a3957d29d31c0b9619822cc3a451771c468f704c7"
-redis_exporter_version:        "1.99.0"   # host Valkey/Redis of the Nextcloud servers (since 2026-12-04, see notes)
-redis_exporter_sha256:         "93c7949cb06ea7075cb3b67a8c60937848063d0c9f2ab0521857e44720735ac7"
+redis_exporter_version:        "1.100.0"   # host Valkey/Redis of the Nextcloud servers (since 2026-12-04, see notes)
+redis_exporter_sha256:         "bae390cfbc09b83c739a2d440a3cd73dd2be7c437bc0e9ecf39d599d7e043047"
 loki_version:                  "3.7.11"   # rpm.grafana.com (common_loki); github.com/grafana/loki/releases
 alloy_version:                 "1.22.1"   # rpm.grafana.com (common_loki); github.com/grafana/alloy/releases
 trivy_version:                 "0.77.0"   # github.com/aquasecurity/trivy/releases (common_trivy) - see notes
@@ -265,6 +265,16 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   2026-10-11 26.04.3.1.1 -> 26.04.5.1.1 (patch within 26.04).
 #
 # prometheus_version
+#   2026-12-14 3.16.0 -> 3.17.0: security release (Go 1.26.10, golang.org/x/net,
+#   open redirect in the /graph compatibility redirect). Released 2026-12-11:
+#   the two-week rule was waived on the owner's request, together with
+#   redis_exporter 1.99.0 -> 1.100.0 (2026-12-13, no notes of interest) and
+#   kube-state-metrics v2.20.0 -> v2.21.0 (2026-12-09; its breaking changes -
+#   strict --config file, flag validation, relabelled experimental metrics -
+#   do not apply: no --config file, only --resources/--port, no rule or
+#   dashboard uses the changed metrics). The listed Prometheus changes (k8s SD
+#   loadbalancer_ip, OTLP flag, info(), __type__ labels) are not used here.
+#   sha256 from each release's sha256sums.txt.
 #   2026-11-16 3.15.1 -> 3.16.0: no --web.config.file/TLS and no remote
 #   write here, so the listed changes do not apply (same version as the blog).
 #   2026-10-22 3.15.0 -> 3.15.1: security release - built with Go 1.27.3

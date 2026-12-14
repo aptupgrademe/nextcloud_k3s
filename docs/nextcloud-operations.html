@@ -1392,7 +1392,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   Data sources (role <code>common_kube_metrics</code>): <strong>cAdvisor</strong> in the kubelet
   (<code>https://127.0.0.1:10250/metrics/cadvisor</code>, Prometheus job <code>kubelet_cadvisor</code>, using the token
   of the ServiceAccount <code>prometheus-scraper</code>, which may only read <code>nodes/metrics</code>) and
-  <strong>kube-state-metrics</strong> v2.20.0 in <code>kube-system</code> (NodePort 30808, local only, job
+  <strong>kube-state-metrics</strong> v2.21.0 in <code>kube-system</code> (NodePort 30808, local only, job
   <code>kube_state_metrics</code>; liveness/readiness probes with a 5&nbsp;s timeout since 2026-12-08 – with the default of 1&nbsp;s, Ansible runs and the nightly AIDE scan caused about 45 probe failures a day and restarts of a healthy pod). The dashboard lives in the repo (<code>roles/common_grafana/files/container-resources.json</code>).
 </p>
 <table>
