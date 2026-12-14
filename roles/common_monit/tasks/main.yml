@@ -89,6 +89,7 @@
     - monit-check-firewall.sh
     - monit-check-failed-units.sh
     - monit-check-pods.sh
+    - monit-check-nextcloud.sh
     - monit-check-certs.sh
     - monit-check-f2b-jails.sh
     - monit-check-f2b-sets.sh

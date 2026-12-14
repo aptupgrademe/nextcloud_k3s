@@ -65,6 +65,15 @@ check program firewall with path "/usr/local/sbin/monit-check-firewall.sh"
 # 5 cycles (~10 min): the script also reports pods that are only starting.
 check program k3s_pods with path "/usr/local/sbin/monit-check-pods.sh"
     if status != 0 for 5 cycles then alert
+{% if nextcloud_hostname is defined %}
+
+# --- Nextcloud itself answers (since 2026-12-14) ---
+# status.php through the ingress: installed, not in maintenance mode, no
+# pending database upgrade. Pod probes and mysql_up stay green when PHP or
+# config.php is broken. 5 cycles (~10 min): an update or restart is shorter.
+check program nextcloud_http with path "/usr/local/sbin/monit-check-nextcloud.sh {{ nextcloud_hostname }}"
+    if status != 0 for 5 cycles then alert
+{% endif %}
 
 # --- K3s datastore (SQLite/kine) growing ---
 # A helm-install job in an endless loop (v1.37.3, 2026-12-05) wrote a new
