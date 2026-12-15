@@ -8,7 +8,8 @@
 #
 # Jails:
 #   sshd                  – SSH brute-force (systemd backend)
-#   nginx-k3s-wp-login    – repeated POST /wp-login.php
+#   nginx-k3s-nc-login    – repeated Nextcloud login attempts
+#   nginx-k3s-grafana-login – repeated failed Grafana logins (401)
 #   nginx-k3s-scanner     – repeated 403/404 responses (directory scanners)
 #   nginx-k3s-bad-paths   – known-malicious paths (/.env, webshells, etc.)
 #   recidive              – repeat offenders (banned 3×/day) → 30-day ban
@@ -61,27 +62,11 @@ maxretry = 3
 
 
 # -----------------------------------------------------------------------------
-# HTTP – WordPress login brute force
-# Rate-limiting at nginx-ingress (5 r/s) already slows attackers.
-# Fail2ban bans IPs that keep trying despite the rate limit.
-# maxretry=10 over 10 min to avoid false positives from password managers
-# trying multiple accounts.
-# -----------------------------------------------------------------------------
-[nginx-k3s-wp-login]
-enabled  = true
-action   = nftables-banned-sets[setname=f2b_{{ fail2ban_nft_jails['nginx-k3s-wp-login'] }}]
-port     = 80,443
-filter   = nginx-k3s-wp-login
-logpath  = /var/log/pods/ingress-nginx_ingress-nginx-*/nginx-ingress/*.log
-backend  = polling
-maxretry = 10
-findtime = 600
-
-
-# -----------------------------------------------------------------------------
 # HTTP – Nextcloud login brute force
-# Mirrors nginx-k3s-wp-login above. Rate-limiting at nginx-ingress (nc_login
-# zone, 5 r/s) already slows attackers; fail2ban bans IPs that keep trying
+# (The WordPress jail nginx-k3s-wp-login was removed 2026-12-15: no WordPress
+# here; /wp-login.php answers 404 and counts for nginx-k3s-scanner.)
+# Rate-limiting at nginx-ingress (nc_login zone, 5 r/s) already slows
+# attackers; fail2ban bans IPs that keep trying
 # despite the rate limit. Harmless no-op on hosts without a Nextcloud
 # deployment – the filter simply never matches.
 # -----------------------------------------------------------------------------
@@ -104,7 +89,7 @@ findtime = 600
 
 # -----------------------------------------------------------------------------
 # HTTP – Grafana login brute force
-# Grafana is proxied at /grafana/ and, unlike wp-login/nc-login, has NO
+# Grafana is proxied at /grafana/ and, unlike nc-login, has NO
 # ingress rate-limit zone of its own and no application-level lockout - so
 # without this jail its login is the least-throttled auth surface on the box.
 # The filter matches only failed logins (HTTP 401), so a successful admin

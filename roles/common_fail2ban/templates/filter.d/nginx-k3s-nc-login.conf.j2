@@ -4,7 +4,6 @@
 # old pattern (/login only) never matched a real login (found 2026-10-26).
 # Log source: nginx-ingress (F5) access log, containerd-prefixed format:
 #   2026-06-19T14:24:11Z stdout F <client_ip> - - [nginx_time] "POST /login HTTP/1.1" 200 ...
-# Mirrors nginx-k3s-wp-login.conf.j2.
 
 [Definition]
 failregex = ^\S+\s+stdout\s+F\s+<HOST>\s+-\s+-\s+\[.+?\]\s+"POST /(?:index\.php/)?login(?:\?\S*)?\s+HTTP/\S+"\s+\d{3}

@@ -3,7 +3,7 @@
 # Log source: nginx-ingress (F5) access log, containerd-prefixed format:
 #   2026-06-19T14:24:11Z stdout F <client_ip> - - [nginx_time] "POST /grafana/login HTTP/2.0" 401 ...
 #
-# Unlike the wp-login / nc-login filters, this matches ONLY the 401 status:
+# Unlike the nc-login filter, this matches ONLY the 401 status:
 # Grafana returns a clean 401 on a failed login and 200/302 on success, so we
 # can count failures precisely instead of every POST. That means a legitimate
 # admin logging in successfully never contributes to the ban counter.

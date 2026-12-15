@@ -116,25 +116,11 @@ controller:
         gzip_comp_level 6;
         gzip_types text/plain text/css text/xml text/javascript application/javascript application/json application/xml image/svg+xml;
 
-        # Rate-limit zones – referenced by nginx.org/server-snippets annotations.
-        # nc_login: Nextcloud /login endpoint
-        # wp_login: WordPress /wp-login.php endpoint
+        # Rate-limit zone – referenced by nginx.org/server-snippets annotations.
+        # nc_login: Nextcloud /login endpoint. The WordPress zones wp_login and
+        # wp_search (from the shared repository with the blog) were removed
+        # 2026-12-15: no Ingress here referenced them.
         limit_req_zone $binary_remote_addr zone=nc_login:10m rate=5r/s;
-        limit_req_zone $binary_remote_addr zone=wp_login:10m rate=5r/s;
-        # wp_search: WordPress search (?s=... and /search/...). Search results
-        # are never served from the page cache, so every request costs a PHP
-        # worker and a database query. The key is empty for everything else -
-        # nginx does not count requests with an empty key - so this zone only
-        # ever limits searches (2 per second per address, burst 10).
-        map $arg_s $wp_search_by_arg {
-            ""      "";
-            default $binary_remote_addr;
-        }
-        map $uri $wp_search_by_path {
-            "~^(/[a-z][a-z])?/search/"  $binary_remote_addr;
-            default                     "";
-        }
-        limit_req_zone "$wp_search_by_arg$wp_search_by_path" zone=wp_search:10m rate=2r/s;
 {% if ingress_tls_probe_log | default(false) | bool %}
 
         # TLS measuring log (ingress_tls_probe_log, group_vars): a second

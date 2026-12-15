@@ -17,7 +17,6 @@ fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 # --- 1. canned lines ----------------------------------------------------------
 pre='2026-10-26T08:00:00.000000000+01:00 stdout F 192.0.2.50 - - [26/Oct/2026:07:00:00 +0000]'
 declare -A LINE=(
-  [nginx-k3s-wp-login]="$pre \"POST /wp-login.php HTTP/1.1\" 200 4512 \"-\" \"test\" \"-\""
   [nginx-k3s-nc-login]="$pre \"POST /index.php/login HTTP/1.1\" 303 0 \"-\" \"test\" \"-\""
   [nginx-k3s-grafana-login]="$pre \"POST /grafana/login HTTP/1.1\" 401 52 \"-\" \"test\" \"-\""
   [nginx-k3s-scanner]="$pre \"GET /nothing-here HTTP/1.1\" 404 548 \"-\" \"test\" \"-\""

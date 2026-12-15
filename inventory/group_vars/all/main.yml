@@ -102,7 +102,6 @@ nextcloud_custom_apps_readonly: false
 # 30-day bans could end after a day. banned4/banned6 stay for manual bans.
 fail2ban_nft_jails:
   sshd: sshd
-  nginx-k3s-wp-login: wp_login
   nginx-k3s-nc-login: nc_login
   nginx-k3s-grafana-login: grafana_login
   nginx-k3s-scanner: scanner

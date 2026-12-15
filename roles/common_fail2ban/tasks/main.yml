@@ -61,11 +61,18 @@
     group: root
     mode: "0644"
   loop:
-    - nginx-k3s-wp-login.conf
     - nginx-k3s-nc-login.conf
     - nginx-k3s-grafana-login.conf
     - nginx-k3s-scanner.conf
     - nginx-k3s-bad-paths.conf
+  notify: restart fail2ban
+
+# The WordPress jail and its filter were removed 2026-12-15 (no WordPress on
+# these hosts); delete the filter file the old runs deployed.
+- name: Fail2Ban | Remove the old WordPress login filter
+  ansible.builtin.file:
+    path: /etc/fail2ban/filter.d/nginx-k3s-wp-login.conf
+    state: absent
   notify: restart fail2ban
 
 - name: Fail2Ban | Deploy jail.local

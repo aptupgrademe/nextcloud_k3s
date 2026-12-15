@@ -8,7 +8,7 @@
 # Chart: nginx-stable/nginx-ingress (https://helm.nginx.com/stable)
 # Maintained by F5/NGINX – the same team that maintains nginx itself.
 #
-# Rate-limit zones (nc_login, wp_login) are defined in the Helm values via
+# The rate-limit zone (nc_login) is defined in the Helm values via
 # controller.config.entries.http-snippets so Ingress server-snippets
 # annotations can reference them.
 # =============================================================================
