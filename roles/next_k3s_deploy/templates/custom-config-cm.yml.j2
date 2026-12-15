@@ -48,6 +48,12 @@ data:
       // needs ~430 MB; the default 256 silently refused those previews (HTTP
       // 404 for the app, found 2026-09-24). PHP memory_limit is 3G.
       'preview_max_memory' => 512,
+{% if nextcloud_preview_concurrency_all | string | length %}
+      'preview_concurrency_all' => {{ nextcloud_preview_concurrency_all | int }},
+{% endif %}
+{% if nextcloud_preview_concurrency_new | string | length %}
+      'preview_concurrency_new' => {{ nextcloud_preview_concurrency_new | int }},
+{% endif %}
       // Nextcloud 34 defaults + HEIC (iPhone photos; imagick in the image
       // supports HEIC). Setting this key REPLACES the default list, so the
       // defaults are repeated here. Videos would need ffmpeg in the image.

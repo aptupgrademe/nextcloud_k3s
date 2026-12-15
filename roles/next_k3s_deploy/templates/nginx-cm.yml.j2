@@ -52,7 +52,10 @@ data:
         gzip              on;
         gzip_vary         on;
         gzip_proxied      any;
-        gzip_comp_level   6;
+        # 4, not 6 (2026-12-15, review N8): level 6 costs roughly a third more CPU
+        # for a few percent smaller responses, and this sidecar was the most
+        # throttled container of the pod. The admin manual's example uses 4.
+        gzip_comp_level   4;
         gzip_min_length   1024;
         # No font/woff2: WOFF2 is already Brotli-compressed, gzip only made it bigger
         # (18,652 -> 18,680 bytes, measured 2026-11-04) and cost CPU.
@@ -252,7 +255,14 @@ data:
     opcache.max_accelerated_files  = 20000
     opcache.validate_timestamps    = 0
     opcache.revalidate_freq        = 0
-    opcache.fast_shutdown          = 1
+    ; opcache.fast_shutdown removed 2026-12-15: the setting is gone since PHP 7.2
+    ; (fast shutdown is always on), the line did nothing.
+
+    ; --- Assertions ---
+    ; The image ships no php.ini, so PHP's built-in zend.assertions = 1 applied:
+    ; assert() calls were compiled and run on every request. -1 = production
+    ; mode, assertions are not even compiled (review B6, 2026-12-15).
+    zend.assertions = -1
 
     ; --- APCu (memcache.local) ---
     ; One shared memory segment per pod, used by all FPM workers. PHP's default

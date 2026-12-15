@@ -29,6 +29,12 @@ nextcloud_apps_disabled: []
 # "occ preview:cleanup" - they regenerate on demand at the new size.
 nextcloud_preview_max: 2048
 nextcloud_preview_jpeg_quality: 70
+# How many previews may be generated at the same time (all / newly created).
+# Empty = Nextcloud's own defaults. Set lower on a host with a small FPM CPU
+# limit: a gallery view fires many preview requests at once, and the new
+# ones share the few cores (review N7, 2026-12-15).
+nextcloud_preview_concurrency_all: ""
+nextcloud_preview_concurrency_new: ""
 
 # --- notify_push / High Performance Backend (see tasks/notify_push.yml) ------
 # WebSocket push instead of ~30s client polling. OFF by default: it adds a
