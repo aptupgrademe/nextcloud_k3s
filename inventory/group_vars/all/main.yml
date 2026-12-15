@@ -61,6 +61,13 @@ k3s_nodeport_scrape_ip: "{{ server_ipv4 if (k3s_kube_proxy_nftables | bool) else
 # HostPath directory for Nextcloud application files (PHP, apps, config, themes).
 nextcloud_k3s_www_dir: /srv/nextcloud-www
 
+# HostPath directory for Nextcloud's own log (nextcloud.log), mounted into the
+# pods at the same path. Until 2026-12-15 the log lay in the data directory,
+# which Alloy must not see (InaccessiblePaths since 2026-12-02), so it never
+# reached Loki. A directory, not a file mount: Nextcloud renames the file at
+# log_rotate_size, and a file bind mount would keep pointing at the old inode.
+nextcloud_log_dir: /var/log/nextcloud
+
 # Code read-only in the running pod (security review H1 step 2, prepared
 # 2026-12-01, OFF until tested). true = nextcloud-fpm and the cron pods mount
 # nextcloud_k3s_www_dir read-only; only config/ and custom_apps/ stay

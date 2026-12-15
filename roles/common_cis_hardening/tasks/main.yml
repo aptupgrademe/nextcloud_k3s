@@ -79,6 +79,16 @@
     line: "!/var/log/containers"
     insertafter: '^!/var/log/pods$'
 
+# nextcloud.log (since 2026-12-15 in its own directory, nextcloud_log_dir):
+# written on every request that logs, renamed by Nextcloud itself at
+# log_rotate_size - churn like the pod logs. Its content goes to Loki.
+- name: CIS | Exclude the Nextcloud log directory from AIDE (application log churn)
+  ansible.builtin.lineinfile:
+    path: /etc/aide.conf
+    line: "!{{ nextcloud_log_dir }}"
+    insertafter: '^!/var/log/containers$'
+  when: nextcloud_log_dir is defined
+
 # /boot/efi is a FAT file system (SELinux type dosfs_t), and the policy does not
 # let aide_t read it: AIDE silently skipped the partition anyway. Excluding it
 # states that honestly. It does NOT silence the denials on its own: AIDE still

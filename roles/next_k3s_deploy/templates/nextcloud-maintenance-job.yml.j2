@@ -44,6 +44,8 @@ spec:
         - name: redis-config
           mountPath: /var/www/html/config/redis.config.php
           subPath: redis-config-php
+        - name: nextcloud-log
+          mountPath: {{ nextcloud_log_dir }}
         - name: tmp
           mountPath: /tmp
       volumes:
@@ -54,6 +56,10 @@ spec:
       - name: nextcloud-data
         hostPath:
           path: {{ nextcloud_data_dir }}
+          type: Directory
+      - name: nextcloud-log
+        hostPath:
+          path: {{ nextcloud_log_dir }}
           type: Directory
       - name: custom-config
         configMap:

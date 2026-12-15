@@ -292,7 +292,7 @@
           check_mode: false
 
         - name: Rescue | Last lines of nextcloud.log
-          ansible.builtin.command: tail -n 15 {{ nextcloud_data_dir }}/nextcloud.log
+          ansible.builtin.command: tail -n 15 {{ nextcloud_log_dir | default('/var/log/nextcloud') }}/nextcloud.log
           register: rescue_log
           changed_when: false
           failed_when: false

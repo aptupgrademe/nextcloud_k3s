@@ -65,7 +65,11 @@ data:
         'OC\\Preview\\HEIC',
       ],
 
-      // --- Logging (written into data dir → /data/nextcloud.log on host) ---
+      // --- Logging (since 2026-12-15 in nextcloud_log_dir, its own HostPath,
+      // instead of the data dir: Alloy ships it to Loki, and Alloy must not see
+      // the data dir). If the directory is missing, Nextcloud falls back to
+      // <datadirectory>/nextcloud.log. ---
+      'logfile'         => '{{ nextcloud_log_dir }}/nextcloud.log',
       // loglevel 2 = WARNING: logs warnings + errors + fatals (0=debug, 1=info,
       // 2=warning, 3=error, 4=fatal). Level 4 hid everything below fatal, so
       // operational warnings/errors never surfaced. Safe on disk regardless:

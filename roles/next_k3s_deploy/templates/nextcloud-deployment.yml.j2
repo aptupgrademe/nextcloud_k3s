@@ -131,6 +131,8 @@ spec:
         - name: redis-config
           mountPath: /var/www/html/config/redis.config.php
           subPath: redis-config-php
+        - name: nextcloud-log
+          mountPath: {{ nextcloud_log_dir }}
         - name: tmp
           mountPath: /tmp
 {% endif %}
@@ -289,6 +291,8 @@ spec:
         - name: db-credentials
           mountPath: /etc/secrets
           readOnly: true
+        - name: nextcloud-log
+          mountPath: {{ nextcloud_log_dir }}
         - name: tmp
           mountPath: /tmp
         resources:
@@ -448,6 +452,11 @@ spec:
         hostPath:
           path: {{ nextcloud_data_dir }}
           type: DirectoryOrCreate
+      # nextcloud.log (custom-config 'logfile'); common_selinux creates and labels it.
+      - name: nextcloud-log
+        hostPath:
+          path: {{ nextcloud_log_dir }}
+          type: Directory
 {% if nc_ro %}
       - name: nextcloud-www-config
         hostPath:

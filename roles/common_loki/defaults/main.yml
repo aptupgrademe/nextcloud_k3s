@@ -13,10 +13,12 @@ alloy_http_port: 12345
 loki_file_sources:
   - { path: /var/log/audit/audit.log, job: audit }
   - { path: /var/log/fail2ban.log, job: fail2ban }
-  # Nextcloud's own log (JSON lines, in the data directory on the host).
-  # Not shipped until 2026-11-23 (review: app errors were only visible in
-  # the admin UI). Alloy reads it with CAP_DAC_READ_SEARCH (owner www-data, 0640).
-  - { path: "{{ nextcloud_data_dir | default('/data') }}/nextcloud.log", job: nextcloud }
+  # Nextcloud's own log (JSON lines). Not shipped until 2026-11-23 (review:
+  # app errors were only visible in the admin UI). From 2026-12-02 to
+  # 2026-12-15 it lay in the data directory, which InaccessiblePaths hides
+  # from Alloy - nothing arrived. Now in its own directory (nextcloud_log_dir);
+  # Alloy reads it with CAP_DAC_READ_SEARCH (owner www-data, 0640).
+  - { path: "{{ nextcloud_log_dir | default('/var/log/nextcloud') }}/nextcloud.log", job: nextcloud }
 
 # Kubernetes API audit log (common_k3s writes it) -> Loki, job="k8s_audit",
 # plus two alert rules (gf_loki_alerts.py.j2). Since 2026-12-01, review M6.

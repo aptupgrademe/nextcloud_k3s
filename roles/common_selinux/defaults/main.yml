@@ -15,4 +15,6 @@ selinux_debug: false
 selinux_dirs:
   - { label: Nextcloud www dir, path: "{{ nextcloud_k3s_www_dir | default('') }}", owner: 33, group: 33, mode: "0755" }
   - { label: Nextcloud data dir, path: "{{ nextcloud_data_dir | default('') }}", owner: 33, group: 33, mode: "0770" }
+  # nextcloud.log (written by the pods, read by Alloy with CAP_DAC_READ_SEARCH)
+  - { label: Nextcloud log dir, path: "{{ nextcloud_log_dir | default('/var/log/nextcloud') }}", owner: 33, group: 33, mode: "0750" }
   - { label: Ingress country list dir, path: "{{ ingress_admin_geo_dir | default('/srv/ingress-admin-geo') }}", owner: 0, group: 0, mode: "0755" }
