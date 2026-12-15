@@ -1255,7 +1255,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   <tr><td>03:45</td><td><code>restart-updated-services</code></td><td>services were restarted or wait for the next reboot</td><td>night report</td></tr>
   <tr><td>04:00</td><td>AIDE refresh after updates</td><td>changes remain that no package explains</td><td>night report</td></tr>
   <tr><td>04:30</td><td>ClamAV</td><td>something was found, the scan failed or files could not be read</td><td>night report</td></tr>
-  <tr><td>05:15</td><td>Trivy</td><td>a new fixable CRITICAL vulnerability appears (same night); new HIGH ones come collected on Mondays</td><td>night report</td></tr>
+  <tr><td>05:15</td><td>Trivy</td><td>a new fixable CRITICAL vulnerability appears (same night); new HIGH ones come collected once a week</td><td>night report</td></tr>
   <tr><td>05:45</td><td>Nextcloud integrity check</td><td>differences were found, no pod runs or apps outside the image have changed</td><td>night report</td></tr>
   <tr><td>06:00</td><td>reboot check</td><td>a reboot is still pending</td><td>night report</td></tr>
   <tr><td>06:30</td><td><code>night-digest</code></td><td>something was collected during the night or items are open (STILL OPEN: failed units, overdue heartbeats). A quiet night brings no mail</td><td>–</td></tr>
@@ -1448,7 +1448,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   <tr><td>PHP-FPM: alle Worker belegt</td><td>&gt; 0</td><td><code>pm.max_children</code> was reached (since 2026-10-26)</td></tr>
   <tr><td>PHP-FPM: über 80 % der Worker belegt</td><td>80 %</td><td>early warning on rising load, 5 min (since 2026-10-26)</td></tr>
   <tr><td>Regelmäßiger Job meldet sich nicht</td><td>max. age per job</td><td>AIDE, rkhunter, ClamAV, the auditd notifier, the SSH login alert, the geo list, dnf-automatic and others write a timestamp after every successful run (<code>heartbeat-mark</code>); missing for longer than allowed = the job no longer runs (since 2026-10-26). The jobs get a starting value at rollout, so a job that never succeeded alerts too (timer jobs since 2026-10-30, cron jobs since 2026-12-11)</td></tr>
-  <tr><td>Lebenszeichen: Mailweg Grafana</td><td>always</td><td>fires on purpose, one mail per week per host; if it is missing on Monday, Grafana's mail path is broken (since 2026-10-26)</td></tr>
+  <tr><td>Lebenszeichen: Mailweg Grafana</td><td>always</td><td>fires on purpose, one mail per week per host; if it does not arrive, Grafana's mail path is broken (since 2026-10-26)</td></tr>
   <tr><td>Trivy-Scan veraltet</td><td>36 h</td><td>the nightly scan did not run</td></tr>
   <tr><td>Nextcloud: Hintergrundjobs laufen nicht</td><td>30 min</td><td>no successful run of <code>/usr/local/sbin/nextcloud-cron</code> (heartbeat <code>nextcloud_cron</code>; cron.php hangs or fails, no ready pod, or a pause file <code>/run/nextcloud-cron.pause</code> left behind; a run is ended after <code>nextcloud_cron_deadline_seconds</code>, default 1 h)</td></tr>
   <tr><td>Trivy-Scan fehlgeschlagen</td><td>–</td><td>the database or an image could not be scanned</td></tr>
@@ -2300,7 +2300,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Image scan</td>
-    <td>Trivy (pinned version + sha256) scans every running image nightly at 05:15 straight from containerd (registry only as a fallback); counts per image/severity in Grafana (<code>trivy_image_vulnerabilities</code>, node_exporter textfile collector). Mail only when a fixable CRITICAL/HIGH finding is <em>new</em> – CRITICAL at once, HIGH collected into a Monday digest (since 2026-11-11); Grafana alerts only on a failed or stale scan. Accepted findings with a reason: <code>trivy_ignore</code>. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
+    <td>Trivy (pinned version + sha256) scans every running image nightly at 05:15 straight from containerd (registry only as a fallback); counts per image/severity in Grafana (<code>trivy_image_vulnerabilities</code>, node_exporter textfile collector). Mail only when a fixable CRITICAL/HIGH finding is <em>new</em> – CRITICAL at once, HIGH collected into a weekly digest (since 2026-11-11); Grafana alerts only on a failed or stale scan. Accepted findings with a reason: <code>trivy_ignore</code>. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
     <td><code>common_trivy</code></td>
   </tr>
   <tr>

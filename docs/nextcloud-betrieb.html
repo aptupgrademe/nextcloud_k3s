@@ -1261,7 +1261,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   <tr><td>03:45</td><td><code>restart-updated-services</code></td><td>Dienste neu gestartet wurden oder auf den nächsten Neustart warten</td><td>Night report</td></tr>
   <tr><td>04:00</td><td>AIDE-Abgleich nach Updates</td><td>Änderungen übrig bleiben, die kein Paket erklärt</td><td>Night report</td></tr>
   <tr><td>04:30</td><td>ClamAV</td><td>etwas gefunden wurde, der Scan scheiterte oder Dateien nicht lesbar waren</td><td>Night report</td></tr>
-  <tr><td>05:15</td><td>Trivy</td><td>eine neue behebbare CRITICAL-Lücke auftaucht (dieselbe Nacht); neue HIGH-Lücken kommen gesammelt montags</td><td>Night report</td></tr>
+  <tr><td>05:15</td><td>Trivy</td><td>eine neue behebbare CRITICAL-Lücke auftaucht (dieselbe Nacht); neue HIGH-Lücken kommen gesammelt einmal pro Woche</td><td>Night report</td></tr>
   <tr><td>05:45</td><td>Nextcloud-Integritätsprüfung</td><td>Abweichungen gefunden wurden, kein Pod läuft oder Apps außerhalb des Images sich geändert haben</td><td>Night report</td></tr>
   <tr><td>06:00</td><td>Neustart-Kontrolle</td><td>ein Neustart noch aussteht</td><td>Night report</td></tr>
   <tr><td>06:30</td><td><code>night-digest</code></td><td>in der Nacht etwas gesammelt wurde oder Punkte offen sind (STILL OPEN: failed Units, überfällige Heartbeats). Eine ruhige Nacht bringt keine Mail</td><td>–</td></tr>
@@ -1454,7 +1454,7 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   <tr><td>PHP-FPM: alle Worker belegt</td><td>&gt; 0</td><td><code>pm.max_children</code> wurde erreicht (seit 26.10.2026)</td></tr>
   <tr><td>PHP-FPM: über 80 % der Worker belegt</td><td>80 %</td><td>Frühwarnung bei steigender Last, 5 min (seit 26.10.2026)</td></tr>
   <tr><td>Regelmäßiger Job meldet sich nicht</td><td>max. Alter je Job</td><td>AIDE, rkhunter, ClamAV, auditd-Notifier, SSH-Login-Alarm, Geo-Liste, dnf-automatic u. a. schreiben nach jedem erfolgreichen Lauf einen Zeitstempel (<code>heartbeat-mark</code>); fehlt er länger als erlaubt, läuft der Job nicht mehr (seit 26.10.2026). Die Jobs bekommen beim Rollout einen Startwert, damit auch ein Job alarmiert, der noch nie erfolgreich lief (Timer-Jobs seit 30.10.2026, Cron-Jobs seit 11.12.2026)</td></tr>
-  <tr><td>Lebenszeichen: Mailweg Grafana</td><td>immer</td><td>feuert absichtlich, Mail einmal pro Woche je Host; fehlt sie am Montag, ist der Mailweg von Grafana gestört (seit 26.10.2026)</td></tr>
+  <tr><td>Lebenszeichen: Mailweg Grafana</td><td>immer</td><td>feuert absichtlich, Mail einmal pro Woche je Host; bleibt sie aus, ist der Mailweg von Grafana gestört (seit 26.10.2026)</td></tr>
   <tr><td>Trivy-Scan veraltet</td><td>36 h</td><td>der nächtliche Scan ist nicht gelaufen</td></tr>
   <tr><td>Nextcloud: Hintergrundjobs laufen nicht</td><td>30 min</td><td>kein erfolgreicher Lauf von <code>/usr/local/sbin/nextcloud-cron</code> (Heartbeat <code>nextcloud_cron</code>; cron.php hängt oder scheitert, kein bereiter Pod oder Pausendatei <code>/run/nextcloud-cron.pause</code> übrig; ein Lauf wird nach <code>nextcloud_cron_deadline_seconds</code> beendet, Standard 1 h)</td></tr>
   <tr><td>Trivy-Scan fehlgeschlagen</td><td>–</td><td>Datenbank oder ein Image konnte nicht gescannt werden</td></tr>
@@ -2323,7 +2323,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Image-Scan</td>
-    <td>Trivy (gepinnte Version + sha256) scannt jede Nacht um 05:15 alle laufenden Images direkt aus containerd (Registry nur als Rückfall); Zahlen pro Image/Schweregrad in Grafana (<code>trivy_image_vulnerabilities</code>, Textfile-Collector des node_exporter). Mail nur, wenn ein behebbarer CRITICAL/HIGH-Befund <em>neu</em> ist – CRITICAL sofort, HIGH gesammelt montags (seit 11.11.2026); Grafana-Alarm nur bei fehlgeschlagenem oder veraltetem Scan. Akzeptierte Befunde mit Begründung: <code>trivy_ignore</code>. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
+    <td>Trivy (gepinnte Version + sha256) scannt jede Nacht um 05:15 alle laufenden Images direkt aus containerd (Registry nur als Rückfall); Zahlen pro Image/Schweregrad in Grafana (<code>trivy_image_vulnerabilities</code>, Textfile-Collector des node_exporter). Mail nur, wenn ein behebbarer CRITICAL/HIGH-Befund <em>neu</em> ist – CRITICAL sofort, HIGH gesammelt einmal pro Woche (seit 11.11.2026); Grafana-Alarm nur bei fehlgeschlagenem oder veraltetem Scan. Akzeptierte Befunde mit Begründung: <code>trivy_ignore</code>. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
     <td><code>common_trivy</code></td>
   </tr>
   <tr>
