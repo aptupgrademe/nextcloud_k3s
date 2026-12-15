@@ -476,8 +476,14 @@
   <tr>
     <td><code>/data</code></td>
     <td><code>/var/www/html/data</code></td>
-    <td>Benutzerdateien, <code>nextcloud.log</code></td>
+    <td>Benutzerdateien (<code>nextcloud.log</code> bis 15.12.2026)</td>
     <td>33:33 (www-data im Container)</td>
+  </tr>
+  <tr>
+    <td><code>/var/log/nextcloud</code></td>
+    <td><code>/var/log/nextcloud</code></td>
+    <td><code>nextcloud.log</code> (seit 15.12.2026, <code>nextcloud_log_dir</code>)</td>
+    <td>33:33, 0750</td>
   </tr>
   <tr>
     <td><code>/var/lib/mysql</code></td>
@@ -988,7 +994,8 @@ k3s kubectl rollout restart deployment/nextcloud -n nextcloud</code></pre>
 'forwarded_for_headers' => ['HTTP_X_FORWARDED_FOR'],
 'overwriteprotocol'     => 'https',
 
-// Logging (in /data/nextcloud.log auf dem Host)
+// Logging (seit 15.12.2026 in /var/log/nextcloud/nextcloud.log auf dem Host, eigener HostPath)
+'logfile'         => '/var/log/nextcloud/nextcloud.log',
 'loglevel'        => 2,   // Warnungen und Fehler
 'logtimezone'     => 'Europe/Berlin',
 'log_rotate_size' => 104857600,   // 100 MB
@@ -1010,7 +1017,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
   Vorschau stillschweigend, und die Apps bekommen einen 404. <code>enabledPreviewProviders</code> ergänzt HEIC
   (iPhone-Fotos, über imagick). Dieser Schlüssel <strong>ersetzt</strong> die eingebaute Standardliste, statt sie zu
   erweitern – deshalb stehen die Standard-Provider von Nextcloud 34 (MarkDown, TXT, OpenDocument, PNG, JPEG, GIF, BMP,
-  XBitmap, Krita, WebP) dort noch einmal. Für Videos bräuchte das Image zusätzlich ffmpeg. Seit 21.10.2026 sind Vorschauen höchstens 2048&nbsp;px groß (<code>nextcloud_preview_max</code>, vorher 4096) und JPEG-Qualität 70 (<code>nextcloud_preview_jpeg_quality</code>, App-Config <code>preview jpeg_quality</code>, vorher 80) – das halbiert den Platz der Vorschauen ungefähr. Nach einer Änderung: <code>occ preview:cleanup</code> (nie <code>rm</code>, die Vorschauen stehen seit NC 32 in der Datenbank) und neu erzeugen.
+  XBitmap, Krita, WebP) dort noch einmal. Für Videos bräuchte das Image zusätzlich ffmpeg. Seit 21.10.2026 sind Vorschauen höchstens 2048&nbsp;px groß (<code>nextcloud_preview_max</code>, vorher 4096) und JPEG-Qualität 70 (<code>nextcloud_preview_jpeg_quality</code>, App-Config <code>preview jpeg_quality</code>, vorher 80) – das halbiert den Platz der Vorschauen ungefähr. Nach einer Änderung: <code>occ preview:cleanup</code> (nie <code>rm</code>, die Vorschauen stehen seit NC 32 in der Datenbank) und neu erzeugen. Wie viele Vorschauen gleichzeitig entstehen, lässt sich pro Host senken (<code>nextcloud_preview_concurrency_all</code>/<code>_new</code>, leer = Nextcloud-Standard); der kleinere Host mit 2 FPM-Kernen nutzt seit 15.12.2026 4/2.
 </p>
 <div class="callout callout-info">
   <strong>Konfigurationsänderungen starten den Pod einmal neu (Checksum-Annotation)</strong>
@@ -2118,7 +2125,7 @@ rm -f ~/.ansible/cp/*</code></pre>
   </tr>
   <tr>
     <td>gzip</td>
-    <td>gzip-Kompression (Level 6) für Text/JS/CSS/Fonts/JSON. Brotli ist NICHT aktiv: das F5-nginx-ingress-OSS-Image enthält kein ngx_brotli-Modul (geprüft 2026-09-14).</td>
+    <td>gzip-Kompression (Level 6 im Ingress, Level 4 im nginx-Sidecar von Nextcloud seit 15.12.2026: er war der am stärksten gedrosselte Container) für Text/JS/CSS/Fonts/JSON. Brotli ist NICHT aktiv: das F5-nginx-ingress-OSS-Image enthält kein ngx_brotli-Modul (geprüft 2026-09-14).</td>
     <td><code>common_k3s</code> → nginx-ingress Helm-Values ConfigMap</td>
   </tr>
   <tr>
@@ -2133,7 +2140,7 @@ rm -f ~/.ansible/cp/*</code></pre>
   </tr>
   <tr>
     <td>PHP OPcache</td>
-    <td>Bytecode-Cache im Container – Nextcloud-Image liefert OPcache vorinstalliert; 256&nbsp;MB, <code>max_accelerated_files=20000</code> (Nextcloud mit Apps hat 15.500–17.800 PHP-Dateien), <code>validate_timestamps=0</code>; APCu 128&nbsp;MB (<code>apc.shm_size</code>, PHP-Standard wäre 32&nbsp;MB)</td>
+    <td>Bytecode-Cache im Container – Nextcloud-Image liefert OPcache vorinstalliert; 256&nbsp;MB, <code>max_accelerated_files=20000</code> (Nextcloud mit Apps hat 15.500–17.800 PHP-Dateien), <code>validate_timestamps=0</code>; APCu 128&nbsp;MB (<code>apc.shm_size</code>, PHP-Standard wäre 32&nbsp;MB); <code>zend.assertions = -1</code> seit 15.12.2026 (das Image bringt keine php.ini mit, Assertions liefen also mit)</td>
     <td><code>next_k3s_deploy</code> → ConfigMap <code>nextcloud-php-config</code> (<code>opcache.ini</code>, in <code>nginx-cm.yml.j2</code>)</td>
   </tr>
   <tr>
@@ -2311,7 +2318,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Logs</td>
-    <td>Loki + Grafana Alloy: systemd-Journal, alle Pod-Logs, <code>audit.log</code>, <code>fail2ban.log</code> und seit 24.11.2026 <code>nextcloud.log</code> (Label <code>job="nextcloud"</code> mit <code>level</code>), 14 Tage, nur 127.0.0.1; durchsuchbar in Grafana (Explore, Datenquelle Loki). Log-Alarme: blockierter SELinux-Zugriff (AVC, permissive=0), fail2ban-Fehler, OOM-Killer des Kernels, Fehler-Budget (über 100 Fehler-/Warnzeilen pro Stunde aus einer Unit oder einem Container), keine Logs mehr. Die Access-Logs von Ingress und nginx-Sidecar enden seit Ende November 2026 mit Zeitfeldern in Sekunden (Ingress: Gesamtzeit, Verbindungsaufbau zum Pod, Antwortzeit des Pods; Sidecar: Gesamtzeit und PHP-FPM-Anteil, Review P1): so lässt sich eine langsame Anfrage Ingress/TLS, Sidecar oder PHP zuordnen. Die fail2ban-Filter prüfen nur den Zeilenanfang und sind davon nicht betroffen. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
+    <td>Loki + Grafana Alloy: systemd-Journal, alle Pod-Logs, <code>audit.log</code>, <code>fail2ban.log</code> und <code>nextcloud.log</code> (Label <code>job="nextcloud"</code> mit <code>level</code>; eingesammelt seit 24.11.2026, ab 02.12.2026 verbarg die Alloy-Sandbox aber den Datenordner und es kam nichts an; seit 15.12.2026 liegt das Log im eigenen Ordner <code>/var/log/nextcloud</code>), 14 Tage, nur 127.0.0.1; durchsuchbar in Grafana (Explore, Datenquelle Loki). Log-Alarme: blockierter SELinux-Zugriff (AVC, permissive=0), fail2ban-Fehler, OOM-Killer des Kernels, Fehler-Budget (über 100 Fehler-/Warnzeilen pro Stunde aus einer Unit oder einem Container), keine Logs mehr. Die Access-Logs von Ingress und nginx-Sidecar enden seit Ende November 2026 mit Zeitfeldern in Sekunden (Ingress: Gesamtzeit, Verbindungsaufbau zum Pod, Antwortzeit des Pods; Sidecar: Gesamtzeit und PHP-FPM-Anteil, Review P1): so lässt sich eine langsame Anfrage Ingress/TLS, Sidecar oder PHP zuordnen. Die fail2ban-Filter prüfen nur den Zeilenanfang und sind davon nicht betroffen. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
     <td><code>common_loki</code></td>
   </tr>
   <tr>

@@ -475,8 +475,14 @@
   <tr>
     <td><code>/data</code></td>
     <td><code>/var/www/html/data</code></td>
-    <td>User files, <code>nextcloud.log</code></td>
+    <td>User files (<code>nextcloud.log</code> until 2026-12-15)</td>
     <td>33:33 (www-data in container)</td>
+  </tr>
+  <tr>
+    <td><code>/var/log/nextcloud</code></td>
+    <td><code>/var/log/nextcloud</code></td>
+    <td><code>nextcloud.log</code> (since 2026-12-15, <code>nextcloud_log_dir</code>)</td>
+    <td>33:33, 0750</td>
   </tr>
   <tr>
     <td><code>/var/lib/mysql</code></td>
@@ -983,7 +989,8 @@ k3s kubectl rollout restart deployment/nextcloud -n nextcloud</code></pre>
 'forwarded_for_headers' => ['HTTP_X_FORWARDED_FOR'],
 'overwriteprotocol'     => 'https',
 
-// Logging (in /data/nextcloud.log on the host)
+// Logging (since 2026-12-15 in /var/log/nextcloud/nextcloud.log on the host, its own HostPath)
+'logfile'         => '/var/log/nextcloud/nextcloud.log',
 'loglevel'        => 2,   // warnings and errors
 'logtimezone'     => 'Europe/Berlin',
 'log_rotate_size' => 104857600,   // 100 MB
@@ -1005,7 +1012,7 @@ k3s kubectl exec -n nextcloud deployment/nextcloud -c nextcloud-fpm -- \
   preview silently and the apps get a 404. <code>enabledPreviewProviders</code> adds HEIC (iPhone photos, via
   imagick). Setting this key <strong>replaces</strong> the built-in default list instead of extending it, so the
   Nextcloud 34 defaults (MarkDown, TXT, OpenDocument, PNG, JPEG, GIF, BMP, XBitmap, Krita, WebP) are repeated there.
-  Videos would additionally need ffmpeg in the image. Since 2026-10-21 previews are at most 2048&nbsp;px (<code>nextcloud_preview_max</code>, was 4096) with JPEG quality 70 (<code>nextcloud_preview_jpeg_quality</code>, app config <code>preview jpeg_quality</code>, was 80) – roughly half the space. After a change: <code>occ preview:cleanup</code> (never <code>rm</code>, previews live in the database since NC 32) and regenerate.
+  Videos would additionally need ffmpeg in the image. Since 2026-10-21 previews are at most 2048&nbsp;px (<code>nextcloud_preview_max</code>, was 4096) with JPEG quality 70 (<code>nextcloud_preview_jpeg_quality</code>, app config <code>preview jpeg_quality</code>, was 80) – roughly half the space. After a change: <code>occ preview:cleanup</code> (never <code>rm</code>, previews live in the database since NC 32) and regenerate. How many previews are generated at the same time can be lowered per host (<code>nextcloud_preview_concurrency_all</code>/<code>_new</code>, empty = Nextcloud default); the smaller host with 2 FPM cores uses 4/2 since 2026-12-15.
 </p>
 <div class="callout callout-info">
   <strong>Config changes restart the pod once (checksum annotation)</strong>
@@ -2097,7 +2104,7 @@ rm -f ~/.ansible/cp/*</code></pre>
   </tr>
   <tr>
     <td>gzip</td>
-    <td>gzip compression (level 6) for text/JS/CSS/fonts/JSON. Brotli is NOT active: the F5 nginx-ingress OSS image ships no ngx_brotli module (verified 2026-09-14).</td>
+    <td>gzip compression (level 6 in the ingress, level 4 in the Nextcloud nginx sidecar since 2026-12-15: it was the most throttled container) for text/JS/CSS/fonts/JSON. Brotli is NOT active: the F5 nginx-ingress OSS image ships no ngx_brotli module (verified 2026-09-14).</td>
     <td><code>common_k3s</code> → nginx-ingress Helm values ConfigMap</td>
   </tr>
   <tr>
@@ -2112,7 +2119,7 @@ rm -f ~/.ansible/cp/*</code></pre>
   </tr>
   <tr>
     <td>PHP OPcache</td>
-    <td>Bytecode cache in the container – Nextcloud image ships with OPcache pre-installed; 256&nbsp;MB, <code>max_accelerated_files=20000</code> (Nextcloud with its apps has 15,500–17,800 PHP files), <code>validate_timestamps=0</code>; APCu 128&nbsp;MB (<code>apc.shm_size</code>, PHP default would be 32&nbsp;MB)</td>
+    <td>Bytecode cache in the container – Nextcloud image ships with OPcache pre-installed; 256&nbsp;MB, <code>max_accelerated_files=20000</code> (Nextcloud with its apps has 15,500–17,800 PHP files), <code>validate_timestamps=0</code>; APCu 128&nbsp;MB (<code>apc.shm_size</code>, PHP default would be 32&nbsp;MB); <code>zend.assertions = -1</code> since 2026-12-15 (the image ships no php.ini, so assertions ran)</td>
     <td><code>next_k3s_deploy</code> → ConfigMap <code>nextcloud-php-config</code> (<code>opcache.ini</code>, in <code>nginx-cm.yml.j2</code>)</td>
   </tr>
   <tr>
@@ -2288,7 +2295,7 @@ Both verified 2026-09-14.</p>
   </tr>
   <tr>
     <td>Logs</td>
-    <td>Loki + Grafana Alloy: systemd journal, all pod logs, <code>audit.log</code>, <code>fail2ban.log</code> and since 2026-11-24 <code>nextcloud.log</code> (label <code>job="nextcloud"</code> with <code>level</code>), 14 days, 127.0.0.1 only; searchable in Grafana (Explore, datasource Loki). Log alerts: blocked SELinux access (AVC, permissive=0), fail2ban errors, kernel OOM killer, error budget (more than 100 error/warning lines per hour from one unit or container), no logs arriving. Since late November 2026 the access logs of the ingress and the nginx sidecar end with timings in seconds (ingress: total time, connect to the pod, the pod's response time; sidecar: total time and the PHP-FPM part, review P1), so a slow request can be placed at ingress/TLS, sidecar or PHP. The fail2ban filters only match the start of the line and are not affected. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
+    <td>Loki + Grafana Alloy: systemd journal, all pod logs, <code>audit.log</code>, <code>fail2ban.log</code> and <code>nextcloud.log</code> (label <code>job="nextcloud"</code> with <code>level</code>; shipped since 2026-11-24, but from 2026-12-02 the Alloy sandbox hid the data directory and nothing arrived; since 2026-12-15 the log lies in its own directory <code>/var/log/nextcloud</code>), 14 days, 127.0.0.1 only; searchable in Grafana (Explore, datasource Loki). Log alerts: blocked SELinux access (AVC, permissive=0), fail2ban errors, kernel OOM killer, error budget (more than 100 error/warning lines per hour from one unit or container), no logs arriving. Since late November 2026 the access logs of the ingress and the nginx sidecar end with timings in seconds (ingress: total time, connect to the pod, the pod's response time; sidecar: total time and the PHP-FPM part, review P1), so a slow request can be placed at ingress/TLS, sidecar or PHP. The fail2ban filters only match the start of the line and are not affected. On all three servers since 2026-10-20 (blog since 2026-10-19).</td>
     <td><code>common_loki</code></td>
   </tr>
   <tr>
