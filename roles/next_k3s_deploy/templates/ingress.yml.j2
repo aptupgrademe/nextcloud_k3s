@@ -45,8 +45,17 @@ metadata:
 {% endif %}
       set $redirect_https 0;
       if ($scheme = http)                       { set $redirect_https 1; }
-      if ($request_uri ~ "^/.well-known/")      { set $redirect_https 0; }
-      if ($redirect_https = 1)                  { return 301 https://$host$request_uri; }
+      if ($uri ~ "^/\.well-known/acme-challenge/") { set $redirect_https 0; }
+      # Only the ACME challenge stays on http ($uri, normalised: a raw
+      # "/.well-known/../remote.php" in $request_uri slipped past before).
+      # GET/HEAD get 301; every other method 307, which obliges the client to
+      # repeat the same method and body over https (a 301 lets it turn a POST
+      # into a GET, and old WebDAV clients do not follow a 301 on PROPFIND/PUT).
+      # 307, not 308: same semantics, but older HTTP stacks know it (2026-12-16).
+      if ($redirect_https = 1)                  { set $redirect_https "1$request_method"; }
+      if ($redirect_https = 1GET)               { return 301 https://$host$request_uri; }
+      if ($redirect_https = 1HEAD)              { return 301 https://$host$request_uri; }
+      if ($redirect_https != 0)                 { return 307 https://$host$request_uri; }
 {% for _login in ['/login', '/index.php/login'] %}
       location = {{ _login }} {
         # Own location (rate limit) = the minion's location-snippets do not apply
@@ -279,8 +288,11 @@ metadata:
 {% endif %}
       set $redirect_https 0;
       if ($scheme = http)                       { set $redirect_https 1; }
-      if ($request_uri ~ "^/.well-known/")      { set $redirect_https 0; }
-      if ($redirect_https = 1)                  { return 301 https://$host$request_uri; }
+      if ($uri ~ "^/\.well-known/acme-challenge/") { set $redirect_https 0; }
+      if ($redirect_https = 1)                  { set $redirect_https "1$request_method"; }
+      if ($redirect_https = 1GET)               { return 301 https://$host$request_uri; }
+      if ($redirect_https = 1HEAD)              { return 301 https://$host$request_uri; }
+      if ($redirect_https != 0)                 { return 307 https://$host$request_uri; }
 spec:
   ingressClassName: nginx
   tls:

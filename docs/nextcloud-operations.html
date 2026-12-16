@@ -420,7 +420,7 @@
   <tr>
     <td>nginx-ingress (F5)</td>
     <td>K3s DaemonSet <span class="badge badge-blue">hostNetwork</span></td>
-    <td>Binds directly to port 80/443 on the host; no external load balancer needed</td>
+    <td>Binds directly to port 80/443 on the host; no external load balancer needed. HTTP redirects to HTTPS: GET/HEAD with 301, every other method (PROPFIND, PUT, POST …) with 307, so method and body are kept (old WebDAV clients do not follow a 301 or turn a POST into a GET). Only <code>/.well-known/acme-challenge/</code> stays on HTTP (since 2026-12-16; before, 301 for everything and all of <code>/.well-known/</code> exempt). Check: <code>curl -s -o /dev/null -X PROPFIND -w '%{http_code}\n' http://&lt;host&gt;/remote.php/dav/</code> → 307</td>
   </tr>
   <tr>
     <td>cert-manager</td>
