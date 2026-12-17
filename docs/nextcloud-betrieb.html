@@ -634,6 +634,23 @@ wopi_allowed_hosts:
   - "10.43.0.0/16"   # Service-CIDR
   - "collabora.example.de"</code></pre>
 
+<h3>Vorlagen und die Ladezeit von Collabora</h3>
+<p>
+  Beim Öffnen <strong>jedes</strong> Dokuments lädt Collabora alle Präsentationsvorlagen (<code>.odp</code>) aus dem
+  Vorlagen-Ordner des Benutzers über <code>/apps/richdocuments/settings/userconfig/…/template/</code> (Ingress-Log,
+  User-Agent <code>COOLWSD HTTP Agent</code>). Die Vorlagen, die Nextcloud neuen Benutzern mitgibt, sind 11 Dateien mit
+  rund 16&nbsp;MB, darunter <code>Onboarding.odp</code> mit 9,9&nbsp;MB: gemessen am 17.12.2026 etwa 2&nbsp;s mehr
+  Ladezeit, bei jedem Öffnen. Beim Testbenutzer des End-to-End-Tests wurden die mitgelieferten Vorlagen am 17.12.2026
+  gelöscht (Ordner bleibt, leer), damit der Test die Ladezeit misst, die echte Nutzer ohne diese Vorlagen haben.
+</p>
+<p>
+  Wer seinen Vorlagen-Ordner nicht braucht, kann ihn leeren. Neue Benutzer bekommen die Vorlagen über das Startpaket
+  (<code>core/skeleton</code>, mit Handbuch, Intro-Video und Beispielfotos). <code>templatedirectory</code> allein leer zu
+  setzen hilft nicht: Der Ordner aus dem Startpaket wird trotzdem kopiert, nur nicht als Vorlagen-Ordner eingetragen.
+  Ohne Vorlagen starten neue Benutzer nur, wenn <code>skeletondirectory</code> und <code>templatedirectory</code> beide
+  leer sind – dann ohne jede Beispieldatei.
+</p>
+
 <h3>notify_push (Client Push / High Performance Backend)</h3>
 <p>
   Ohne notify_push fragen Desktop-Sync-Clients und die Weboberfläche etwa alle

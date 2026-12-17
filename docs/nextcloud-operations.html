@@ -633,6 +633,23 @@ wopi_allowed_hosts:
   - "10.43.0.0/16"   # Service CIDR
   - "collabora.example.de"</code></pre>
 
+<h3>Templates and Collabora's loading time</h3>
+<p>
+  On opening <strong>every</strong> document, Collabora loads all presentation templates (<code>.odp</code>) from the
+  user's template folder through <code>/apps/richdocuments/settings/userconfig/…/template/</code> (ingress log, user agent
+  <code>COOLWSD HTTP Agent</code>). The templates Nextcloud gives new users are 11 files of about 16&nbsp;MB, among them
+  <code>Onboarding.odp</code> with 9.9&nbsp;MB: measured on 2026-12-17 about 2&nbsp;s of extra loading time, on every
+  open. The shipped templates of the end-to-end test user were deleted on 2026-12-17 (the folder stays, empty), so the
+  test measures the loading time real users have without them.
+</p>
+<p>
+  Users who do not need their template folder can empty it. New users get the templates from the skeleton
+  (<code>core/skeleton</code>, with manual, intro video and sample photos). Emptying only <code>templatedirectory</code>
+  does not help: the skeleton's folder is still copied, just not registered as the template folder. New users start
+  without templates only when <code>skeletondirectory</code> and <code>templatedirectory</code> are both empty – then
+  without any sample file.
+</p>
+
 <h3>notify_push (Client Push / High Performance Backend)</h3>
 <p>
   Without notify_push, desktop sync clients and the web UI ask the server
