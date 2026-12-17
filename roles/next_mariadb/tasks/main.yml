@@ -352,7 +352,7 @@
 - name: MariaDB | Check if the Nextcloud database exists
   ansible.builtin.shell: |
     set -o pipefail
-    mariadb --protocol=socket --socket="{{ mariadb_socket }}" -u root \
+    mariadb --no-defaults --protocol=socket --socket="{{ mariadb_socket }}" -u root \
         -e "SHOW DATABASES LIKE '{{ nextcloud_db }}';" | grep -Fx "{{ nextcloud_db }}"
   # MYSQL_PWD instead of -p: on the command line the root password was in
   # /proc/<pid>/cmdline for every local process to read (review R13).
@@ -360,6 +360,11 @@
   # root password in the vault the task below sets it again; root has no
   # unix_socket login here, the module then signs in with the old password
   # from /root/.my.cnf (rewritten right after).
+  # --no-defaults is what makes that work: without it the client also read
+  # /root/.my.cnf, whose (old) password wins over MYSQL_PWD - the check
+  # succeeded, the root password was never set, and .my.cnf was then
+  # rewritten with a password root did not have (found 2026-12-17, the
+  # first real rotation).
   environment:
     MYSQL_PWD: "{{ mysql_root_password }}"
   register: db_check
@@ -408,10 +413,13 @@
   when: db_check.rc != 0
   no_log: true
 
-# Runs on every play (mysql_user is idempotent), like /root/.my.cnf above: until
-# 2026-12-01 both only ran on the first install, so a new nextcloud_pass in the
-# vault changed the K8s Secret but never the database (review K1). The new
-# password reaches config.php through next_k3s_deploy (nextcloud.yml).
+# Creates the user; its PASSWORD is not changed here any more (since
+# 2026-12-17, review M2). A new nextcloud_pass is set by next_k3s_deploy
+# (nextcloud.yml, through tasks/set_app_password.yml of this role) right
+# before it copies the password into config.php and restarts the pod: set
+# here, Nextcloud kept the old one in config.php for every role in between
+# and answered 500 for minutes. Until 2026-12-01 the password was never
+# updated at all (review K1).
 # host is restricted to the first two octets of the pod CIDR (e.g. '10.42.%').
 # This limits logins to pod IPs at the DB level, independent of nftables.
 # NOTE: if k3s_pod_cidr ever changes, the old user must be dropped and recreated manually.
@@ -420,6 +428,7 @@
     name: "{{ nextcloud_user }}"
     host: "{{ k3s_pod_cidr.split('.')[:2] | join('.') }}.%"
     password: "{{ nextcloud_pass }}"
+    update_password: on_create   # rotation: tasks/set_app_password.yml
     priv: "{{ nextcloud_db }}.*:ALL"
     state: present
     login_unix_socket: "{{ mariadb_socket }}"

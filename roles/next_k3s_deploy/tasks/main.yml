@@ -45,3 +45,11 @@
   ansible.builtin.import_tasks: previews.yml
 - name: next_k3s_deploy | notify_push (High Performance Backend)
   ansible.builtin.import_tasks: notify_push.yml
+# Last: Nextcloud and notify_push run with the new Secret now, so a Redis
+# password rotation can drop the old password (next_redis accepted both
+# since its own run in this play; review M2, 2026-12-17).
+- name: next_k3s_deploy | End of a Redis password rotation
+  ansible.builtin.include_role:
+    name: next_redis
+    tasks_from: drop_old_password.yml
+  when: not ansible_check_mode

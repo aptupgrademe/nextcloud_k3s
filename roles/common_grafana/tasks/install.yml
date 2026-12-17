@@ -232,6 +232,39 @@
   retries: 30
   delay: 3
 
+# admin_password in grafana.ini only counts on the very first start; later the
+# password lives in grafana.db, so a new grafana_admin_pass in the vault made
+# every API call below fail with 401 (found 2026-12-17). If the vault value
+# does not log in, set it with Grafana's own CLI - as the grafana user, so
+# grafana.db and its journal keep their owner; the password comes on stdin,
+# never on a command line.
+- name: Grafana | Does the admin password from the vault log in?
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/api/user"
+    user: "{{ grafana_basic_auth_user }}"
+    password: "{{ grafana_admin_pass }}"
+    force_basic_auth: true
+    status_code: [200, 401]
+  register: grafana_auth_check
+  check_mode: false   # read-only API query, also runs in --check
+  no_log: true
+
+- name: Grafana | Set the admin password from the vault (after a rotation)
+  ansible.builtin.command:
+    argv: [runuser, -u, grafana, --, /usr/share/grafana/bin/grafana, cli,
+           --homepath, /usr/share/grafana, --config, /etc/grafana/grafana.ini,
+           # The service gets its paths on the command line (grafana-server.service,
+           # /etc/sysconfig/grafana-server); without them the CLI looked for its
+           # database in /usr/share/grafana/data and failed (found 2026-12-17).
+           --configOverrides,
+           "cfg:default.paths.data=/var/lib/grafana cfg:default.paths.logs=/var/log/grafana cfg:default.paths.plugins=/var/lib/grafana/plugins",
+           admin, reset-admin-password, --password-from-stdin]
+    stdin: "{{ grafana_admin_pass }}"
+    chdir: /usr/share/grafana   # the CLI panics in a directory grafana cannot read (/root)
+  changed_when: true
+  when: grafana_auth_check.status == 401
+  no_log: true
+
 # Helper scripts for the dashboard patch and the alert rules (dashboards.yml,
 # alerting.yml). Persistent instead of /tmp, so they only change with their
 # content; root-only, the credentials come in via environment at run time.

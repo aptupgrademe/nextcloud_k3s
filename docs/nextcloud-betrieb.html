@@ -1179,7 +1179,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   installiert – eine feuernde Regel ist ausschließlich in der
   Prometheus-Weboberfläche sichtbar, <em>niemand wird benachrichtigt</em>.
   Das ist für ein Single-Node-Setup bewusst so: Monit deckt dasselbe ab und
-  mailt darüber. (Die 20 eigenen Alert-Rules von Grafana und die Log-Alarme, siehe unten
+  mailt darüber. (Die 19 eigenen Alert-Rules von Grafana und die Log-Alarme, siehe unten
   <em>Grafana Alerting</em>, sind ein dritter, unabhängiger Mail-Weg.)
   Verlasse dich also nicht darauf, dass die Prometheus-Regeln
   jemanden erreichen – und falls doch einmal ein Alertmanager dazukommt, die
@@ -1436,13 +1436,12 @@ Prometheus-Metrik <code>up</code> des Scrape-Jobs.</p>
 
 <h3>Grafana Alerting</h3>
 <p>
-  Grafana ist mit 20 vorkonfigurierten Alert-Rules (dazu die Log-Alarme aus <code>common_loki</code>) und einem E-Mail-Kontaktpunkt eingerichtet
+  Grafana ist mit 19 vorkonfigurierten Alert-Rules (dazu die Log-Alarme aus <code>common_loki</code>) und einem E-Mail-Kontaktpunkt eingerichtet
   (konfiguriert durch <code>common_grafana</code>, SMTP-Credentials aus <code>common_msmtp</code>):
 </p>
 <table>
   <tr><th>Alert-Rule</th><th>Schwellwert</th><th>Beschreibung</th></tr>
   <tr><td>Festplatte root &gt; 80%</td><td>80 %</td><td>Füllstand des Root-Dateisystems</td></tr>
-  <tr><td>Daten-Partition &gt; 80%</td><td>80 %</td><td>Füllstand von /srv oder /var</td></tr>
   <tr><td>Arbeitsspeicher &gt; 90%</td><td>90 %</td><td>RAM-Auslastung des Hosts</td></tr>
   <tr><td>CPU-Last &gt; 85%</td><td>85 %</td><td>CPU-Auslastung (5-Minuten-Schnitt)</td></tr>
   <tr><td>Node Exporter nicht erreichbar</td><td>–</td><td>Node Exporter antwortet nicht mehr</td></tr>
@@ -1476,9 +1475,11 @@ Prometheus-Metrik <code>up</code> des Scrape-Jobs.</p>
   Schnelltest:
   <code>journalctl -u grafana-server --since -10min | grep -c "condition must not be empty"</code>
   muss <code>0</code> ausgeben.<br>
-  Außerdem: Die Regel "Daten-Partition" beobachtet die Mountpoints
-  <code>/srv</code> und <code>/var</code>. Wo das keine eigenen Partitionen sind,
-  greift sie nie, und die Root-Regel deckt die Platte ab.
+  Außerdem: Eine aus der Liste entfernte Regel bleibt in Grafana bestehen, bis sie gelöscht wird.
+  Das Provisioning löscht deshalb die Regeln in <code>retired</code> (<code>alerting.yml</code>). So
+  verschwand am 17.12.2026 die Regel "Daten-Partition &gt; 80%": Sie beobachtete <code>/srv</code> und
+  <code>/var</code>, die auf keinem Host eigene Partitionen sind, lieferte also nie Daten und blieb immer grün.
+  Die Root-Regel deckt die Platte ab.
 </div>
 
 <h3>mysqld_exporter – Status prüfen</h3>
@@ -1527,7 +1528,7 @@ ps -eZ | grep redis_exporter      # Domain homelab_redis_exporter_t</code></pre>
   <tr><td><code>… differs from the latest version of this image</code></td><td>nextcloud-fpm, beim Start</td><td>Die Rolle verwaltet diese Konfigurationsdateien selbst (z. B. Redis mit Passwort).</td></tr>
   <tr><td><code>Self test failed … CaUsedAsEndEntity</code></td><td>notify-push, direkt nach einem Neustart</td><td>Der Ingress liefert für einige Sekunden noch sein Standard-Zertifikat. Eine Minute später ergibt <code>occ notify_push:self-test</code> 6/6.</td></tr>
   <tr><td><code>Failed to connect to the database</code> in der Neustart-Minute</td><td>nextcloud.log (Cron)</td><td>Der Cron-Job lief, während der Knoten neu startete (automatischer Neustart 03:30 nach Kernel-Updates).</td></tr>
-  <tr><td><code>executing too slow (5.4 sec)</code> bei Vorschau-URLs</td><td>nextcloud-fpm</td><td>Das FPM-Slowlog (5&nbsp;s) meldet Vorschauen großer Fotos. <code>request_slowlog_trace_depth = 0</code>: kein Stacktrace, weil der Container kein ptrace darf (früher kam jedes Mal <code>ERROR: failed to ptrace</code> dazu).</td></tr>
+  <tr><td><code>executing too slow (5.4 sec)</code> bei Vorschau-URLs</td><td>nextcloud-fpm</td><td>Das FPM-Slowlog (5&nbsp;s) meldet Vorschauen großer Fotos. Ein Stacktrace braucht ptrace, das der Container nicht darf; deshalb folgt jeder Meldung eine harmlose Zeile <code>ERROR: failed to ptrace</code>. <code>request_slowlog_trace_depth = 1</code> ist der kleinste gültige Wert (bis 17.12.2026 stand dort 0, was FPM als "nicht gesetzt" las und durch den Standard 20 ersetzte).</td></tr>
 </table>
 </section>
 
@@ -1819,7 +1820,11 @@ rdiff-backup --api-version 201 restore --at 3D /data/backup/nextcloud-rdiff/prod
 BACKUP_DIR=/data/restore/prod-a-3d ./scripts/nextcloud-restore.sh prod-a</code></pre>
     <p style="font-size:13px;color:var(--muted)">
       Ablauf: Wartungsmodus an → Pod stoppen → App-Dateien per rsync → Nutzerdaten per rsync →
-      SQL-Import → Besitzrechte korrigieren → Pod starten → data-fingerprint → files:scan → Wartungsmodus aus
+      SQL-Import → Besitzrechte korrigieren → Pod starten → aktuelle DB- und Redis-Passwörter in <code>config.php</code>
+      übernehmen und Pod neu starten (Schritt 7b, seit 17.12.2026: das Backup bringt die Passwörter seines Tages mit) →
+      data-fingerprint → files:scan → Wartungsmodus aus. Bricht das Skript ab, nennt es, was zurückbleibt
+      (Pausendatei des Cron-Jobs, Wartungsmodus, notify-push auf 0). Für Backup-Rechner mit anderem Ablageort:
+      <code>DATA_ROOT=/pfad ./scripts/nextcloud-restore.sh prod-a</code> (liest dann <code>/pfad/prod-a</code>).
     </p>
   </li>
   <li>
@@ -2321,7 +2326,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Logs</td>
-    <td>Loki + Grafana Alloy: systemd-Journal, alle Pod-Logs, <code>audit.log</code>, <code>fail2ban.log</code> und <code>nextcloud.log</code> (Label <code>job="nextcloud"</code> mit <code>level</code>; eingesammelt seit 24.11.2026, ab 02.12.2026 verbarg die Alloy-Sandbox aber den Datenordner und es kam nichts an; seit 15.12.2026 liegt das Log im eigenen Ordner <code>/var/log/nextcloud</code>), 14 Tage, nur 127.0.0.1; durchsuchbar in Grafana (Explore, Datenquelle Loki). Log-Alarme: blockierter SELinux-Zugriff (AVC, permissive=0), fail2ban-Fehler, OOM-Killer des Kernels, Fehler-Budget (über 100 Fehler-/Warnzeilen pro Stunde aus einer Unit oder einem Container), keine Logs mehr. Die Access-Logs von Ingress und nginx-Sidecar enden seit Ende November 2026 mit Zeitfeldern in Sekunden (Ingress: Gesamtzeit, Verbindungsaufbau zum Pod, Antwortzeit des Pods; Sidecar: Gesamtzeit und PHP-FPM-Anteil, Review P1): so lässt sich eine langsame Anfrage Ingress/TLS, Sidecar oder PHP zuordnen. Die fail2ban-Filter prüfen nur den Zeilenanfang und sind davon nicht betroffen. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
+    <td>Loki + Grafana Alloy: systemd-Journal, alle Pod-Logs, <code>audit.log</code>, <code>fail2ban.log</code> und <code>nextcloud.log</code> (Label <code>job="nextcloud"</code> mit <code>level</code>; eingesammelt seit 24.11.2026, ab 02.12.2026 verbarg die Alloy-Sandbox aber den Datenordner und es kam nichts an; seit 15.12.2026 liegt das Log im eigenen Ordner <code>/var/log/nextcloud</code>), 14 Tage, nur 127.0.0.1; durchsuchbar in Grafana (Explore, Datenquelle Loki). Log-Alarme: blockierter SELinux-Zugriff (AVC, permissive=0), fail2ban-Fehler, OOM-Killer des Kernels, Fehler-Budget (über 100 Fehler-/Warnzeilen pro Stunde aus einer Unit oder einem Container), keine Logs mehr; seit 17.12.2026 auch aus <code>nextcloud.log</code>: jede Zeile mit Level fatal (4) in 15 Minuten, und mehr als 10 Zeilen mit Level error (3) in einer Stunde. Die Access-Logs von Ingress und nginx-Sidecar enden seit Ende November 2026 mit Zeitfeldern in Sekunden (Ingress: Gesamtzeit, Verbindungsaufbau zum Pod, Antwortzeit des Pods; Sidecar: Gesamtzeit und PHP-FPM-Anteil, Review P1): so lässt sich eine langsame Anfrage Ingress/TLS, Sidecar oder PHP zuordnen. Die fail2ban-Filter prüfen nur den Zeilenanfang und sind davon nicht betroffen. Auf allen drei Servern seit 20.10.2026 (Blog seit 19.10.2026).</td>
     <td><code>common_loki</code></td>
   </tr>
   <tr>
@@ -2331,7 +2336,7 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   </tr>
   <tr>
     <td>Watchdog</td>
-    <td>Monit prüft alle 2 Min.: Dienste (fail2ban mit Auto-Neustart, sshd, k3s, Exporter, Grafana, seit 20.10.2026 auch MariaDB und Redis auf dem Host), Firewall (nftables default-drop), K3s-Pods (10 min lang nicht laufend oder nicht bereit, oder keine Antwort der K3s-API), Disk/Load/RAM; mailt nur bei Statuswechsel (still solange gesund). Mailversand über den msmtp-Relay, aber Port 465/impliziertes SSL (Monit 6 kennt kein STARTTLS) Seit 19.10.2026 läuft Monit in einer systemd-Sandbox (kein Schreiben unter /usr, /boot, /etc, keine Home-Verzeichnisse, eigenes /tmp, keine Kernel-Parameter/-Module/-Logs; Bewertung 9.6 → 7.1), bewusst ohne NoNewPrivileges. msmtp läuft, von einem Dienst oder Cron-Job gestartet, in <code>sendmail_t</code>; sein Log <code>/var/log/msmtp.log</code> trägt deshalb das Label <code>sendmail_log_t</code> (seit 08.12.2026, vorher wurde die Logzeile verweigert, die Mail ging trotzdem raus). Seit 09.12.2026 kommt die Entwarnung für Last und Speicher erst nach 10 guten Zyklen (~20 Min.): Eine Last, die um die Grenze pendelt, schickte vorher bei jedem Überschreiten ein Alarm-/Entwarnungs-Paar (18 Mails an einem Tag von einem Host). Seit 07.12.2026 überwacht Monit auch die Größe der K3s-Datenbank: Alarm, wenn <code>state.db</code> über 150&nbsp;MB oder <code>state.db-wal</code> über 200&nbsp;MB wächst (erst die Ursache suchen, z.&nbsp;B. einen endlos laufenden helm-install-Job; die Aufräumschritte stehen im Kommentar von <code>checks.conf.j2</code>).</td>
+    <td>Monit prüft alle 2 Min.: Dienste (fail2ban mit Auto-Neustart, sshd, k3s, Exporter, Grafana, seit 20.10.2026 auch MariaDB und Redis auf dem Host), Firewall (nftables default-drop), K3s-Pods (10 min lang nicht laufend oder nicht bereit, oder keine Antwort der K3s-API), Disk/Load/RAM; mailt nur bei Statuswechsel (still solange gesund). Seit 17.12.2026 mit Ereignis-Warteschlange (<code>set eventqueue</code>, <code>/var/lib/monit/events</code>, 100 Plätze): Ist der Mailweg gestört, gehen Meldungen nicht mehr verloren, sondern werden nachgeschickt. Mailversand über den msmtp-Relay, aber Port 465/impliziertes SSL (Monit 6 kennt kein STARTTLS) Seit 19.10.2026 läuft Monit in einer systemd-Sandbox (kein Schreiben unter /usr, /boot, /etc, keine Home-Verzeichnisse, eigenes /tmp, keine Kernel-Parameter/-Module/-Logs; Bewertung 9.6 → 7.1), bewusst ohne NoNewPrivileges. msmtp läuft, von einem Dienst oder Cron-Job gestartet, in <code>sendmail_t</code>; sein Log <code>/var/log/msmtp.log</code> trägt deshalb das Label <code>sendmail_log_t</code> (seit 08.12.2026, vorher wurde die Logzeile verweigert, die Mail ging trotzdem raus). Seit 09.12.2026 kommt die Entwarnung für Last und Speicher erst nach 10 guten Zyklen (~20 Min.): Eine Last, die um die Grenze pendelt, schickte vorher bei jedem Überschreiten ein Alarm-/Entwarnungs-Paar (18 Mails an einem Tag von einem Host). Seit 07.12.2026 überwacht Monit auch die Größe der K3s-Datenbank: Alarm, wenn <code>state.db</code> über 150&nbsp;MB oder <code>state.db-wal</code> über 200&nbsp;MB wächst (erst die Ursache suchen, z.&nbsp;B. einen endlos laufenden helm-install-Job; die Aufräumschritte stehen im Kommentar von <code>checks.conf.j2</code>).</td>
     <td><code>common_monit</code></td>
   </tr>
   <tr>
@@ -2510,12 +2515,12 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td>Cron-Eintrag entfernen</td>
   </tr>
   <tr>
-    <td><strong>PHP-Einstiegspunkte</strong>: Der nginx-Sidecar führt nur Nextclouds Einstiegspunkte als PHP aus (rewrite in <code>nginx-cm.yml.j2</code>). Ein neues Nextcloud-Release kann einen hinzufügen; der antwortet dann mit 404, bis er ergänzt ist. <code>nextcloud-update.yml</code> (Schritt 5) prüft die Einstiegspunkte nach jedem Update und vergleicht die Liste mit dem nginx-Beispiel des Admin-Handbuchs.</td>
+    <td><strong>PHP-Einstiegspunkte</strong>: Der nginx-Sidecar führt nur Nextclouds Einstiegspunkte als PHP aus (rewrite in <code>nginx-cm.yml.j2</code>). Ein neues Nextcloud-Release kann einen hinzufügen; der antwortet dann mit 404, bis er ergänzt ist. <code>nextcloud-update.yml</code> (Schritt 5) prüft die Einstiegspunkte nach jedem Update und vergleicht die Liste mit dem nginx-Beispiel des Admin-Handbuchs. Seit 17.12.2026 bricht der Lauf ab, wenn ein Einstiegspunkt nicht wie erwartet antwortet (vorher stand das nur in der Zusammenfassung).</td>
     <td>Zusammenfassung „PHP entry points - result“ im Update-Lauf: überall „none“</td>
     <td>&ndash;</td>
   </tr>
   <tr>
-    <td><strong>SSH, vorbereitet (inaktiv, bis in den host_vars gesetzt)</strong>: <code>ssh_login_alert_known_keys</code> stellt den Login-Alarm auf das Journal um (jede angenommene Anmeldung mit Schlüssel-Fingerprint, auch ohne Terminal; bekannte Schlüssel still, ein bekannter Schlüssel außerhalb seiner <code>quiet_hours</code> wird gemeldet); <code>ssh_root_authorized_keys</code> verwaltet die <code>authorized_keys</code> von root exklusiv; <code>ssh_backup_gate_enabled</code> installiert das Forced Command <code>backup-gate</code> für den Backup-Schlüssel (scripts/nextcloud-backup/README.md). auditd meldet jeden Schreibzugriff auf <code>/root/.ssh</code> per Mail (Key <code>ssh_keys</code>) und protokolliert <code>/etc/systemd/system</code> (<code>systemd_units</code>).</td>
+    <td><strong>SSH (seit 17.12.2026 auf beiden Nextcloud-Hosts aktiv; vorher vorbereitet)</strong>: <code>ssh_login_alert_known_keys</code> stellt den Login-Alarm auf das Journal um (jede angenommene Anmeldung mit Schlüssel-Fingerprint, auch ohne Terminal; bekannte Schlüssel still, ein bekannter Schlüssel außerhalb seiner <code>quiet_hours</code> wird gemeldet); <code>ssh_root_authorized_keys</code> verwaltet die <code>authorized_keys</code> von root exklusiv; <code>ssh_backup_gate_enabled</code> installiert das Forced Command <code>backup-gate</code> für den Backup-Schlüssel (scripts/nextcloud-backup/README.md). auditd meldet jeden Schreibzugriff auf <code>/root/.ssh</code> per Mail (Key <code>ssh_keys</code>) und protokolliert <code>/etc/systemd/system</code> (<code>systemd_units</code>).</td>
     <td>Struktur: <code>inventory/host_vars/*/vars.yml.example</code>. Fingerprints: <code>ssh-keygen -lf key.pub</code>. Root-Schlüssel nur mit offener Provider-Konsole und einer zweiten angemeldeten Sitzung</td>
     <td>Variablen entfernen</td>
   </tr>
@@ -2735,24 +2740,41 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
   vergeblichen Reverse-DNS-Abfragen für jede Pod-Verbindung (25 Warnungen in zwei Stunden).
 </p>
 <p>
-  <strong>Datenbank-Passwort wechseln:</strong> neues <code>nextcloud_pass</code> im Vault setzen und das Playbook
-  laufen lassen (<code>-l &lt;host&gt;</code>, zuerst im Check-Modus). <code>next_mariadb</code> setzt es in der
-  Datenbank, <code>next_k3s_deploy</code> trägt es in <code>config.php</code> ein und startet Nextcloud (und
-  notify_push) neu. Bis 2026-12-01 änderte sich nur das Secret: Datenbank und <code>config.php</code> behielten das
-  alte Passwort. Nextcloud steht von dem Moment, in dem <code>next_mariadb</code> das Passwort ändert, bis der zweite
-  Rollout durch ist: im vollen Playbook mehrere Minuten, mit <code>--tags next_mariadb,next_k3s_deploy</code> zwei
-  Rollouts. Immer beide Rollen im selben Lauf: Nur mit <code>next_k3s_deploy</code> bricht der Lauf vor dem Schreiben
-  ab (die Probeanmeldung mit dem neuen Passwort scheitert), nur mit <code>next_mariadb</code> steht Nextcloud, bis die
-  andere Rolle gelaufen ist. Den Wechsel nicht mit einem neuen Nextcloud-Image im selben Lauf verbinden (der
+  <strong>Passwörter wechseln</strong> (neue Werte im Vault, dann
+  <code>--tags next_mariadb,next_k3s_deploy,common_mysqld_exporter,common_grafana,common_loki</code> mit <code>-l &lt;host&gt;</code>;
+  zuletzt am 17.12.2026 auf beiden Hosts, jeder Dienst hat seitdem ein eigenes Passwort). Der Check-Modus kann
+  einen Wechsel des root-Passworts nicht durchspielen: Er setzt es nicht und scheitert danach an der Anmeldung mit dem
+  neuen. Das ist erwartet; der echte Lauf geht durch.
+</p>
+<ul>
+  <li><strong>MariaDB root</strong> (<code>mysql_root_password</code>): <code>next_mariadb</code> prüft die Anmeldung mit
+      dem neuen Passwort (mit <code>--no-defaults</code>, sonst gewann das alte aus <code>/root/.my.cnf</code> und der
+      Wechsel fiel aus, gefunden 17.12.2026), setzt es mit dem alten aus <code>.my.cnf</code> und schreibt
+      <code>.my.cnf</code> neu.</li>
+  <li><strong>Grafana-Admin</strong> (<code>grafana_admin_pass</code>): <code>grafana.ini</code> zählt nur beim ersten
+      Start. Lehnt die API das Vault-Passwort ab, setzt <code>common_grafana</code> es mit
+      <code>grafana cli admin reset-admin-password</code> (als Benutzer grafana, Passwort über stdin).</li>
+  <li><strong>Valkey/Redis</strong> (<code>nextcloud_redis_pass</code>): beim Wechsel gelten kurz beide Passwörter
+      (<code>user default on &gt;neu &gt;alt</code>); das alte entfernt <code>next_k3s_deploy</code> erst, wenn Nextcloud
+      mit dem neuen läuft.</li>
+  <li><strong>Exporter</strong> (<code>nextcloud_db_exporter_pass</code>): <code>next_mariadb</code> und
+      <code>common_mysqld_exporter</code> im selben Lauf.</li>
+</ul>
+<p>
+  <strong>Datenbank-Passwort von Nextcloud</strong> (<code>nextcloud_pass</code>): <code>next_mariadb</code> legt den
+  Benutzer nur an; das Passwort setzt <code>next_k3s_deploy</code> seit 17.12.2026 unmittelbar bevor es es in
+  <code>config.php</code> einträgt und Nextcloud (und notify_push) neu startet, die Ausfallzeit liegt damit bei einem
+  Pod-Neustart statt mehreren Minuten. Bis 2026-12-01 änderte sich nur das Secret: Datenbank und <code>config.php</code>
+  behielten das alte Passwort. Immer beide Rollen im selben Lauf. Den Wechsel nicht mit einem neuen Nextcloud-Image im selben Lauf verbinden (der
   Init-Container riefe <code>occ upgrade</code> mit dem alten Passwort auf). Vor dem ersten Lauf dieser Version auf
   jedem Host prüfen, dass Vault und <code>config.php</code> übereinstimmen, sonst rotiert dieser Lauf ungefragt.
 </p>
 
 <h3>Anmeldeschutz: SSH-Login-Alarm und Zwei-Faktor-Anmeldung</h3>
 <p>
-  <strong>Seit 01.12.2026 vorbereitet:</strong> Mit <code>ssh_login_alert_known_keys</code> in den host_vars liest der
+  <strong>Seit 17.12.2026 auf beiden Nextcloud-Hosts aktiv</strong> (vorbereitet seit 01.12.2026; der Backup-Rechner holt die Sicherungen mit einem eigenen Schlüssel, der nur <code>backup-gate</code> ausführen darf und nur nachts still ist): Mit <code>ssh_login_alert_known_keys</code> in den host_vars liest der
   Alarm jede angenommene Anmeldung mit Schlüssel-Fingerprint aus dem Journal (auch Anmeldungen ohne Terminal) und meldet,
-  was nicht auf dieser Liste steht, siehe „Sicherheitsänderungen vom 01.12.2026“. Bis dahin gilt das Folgende.
+  was nicht auf dieser Liste steht, siehe „Sicherheitsänderungen vom 01.12.2026“. Vorher galt das Folgende.
   Seit 14.10.2026 meldet jeder Server <strong>jede interaktive SSH-Anmeldung per Mail</strong>
   (Rolle <code>common_ssh</code>, Schritt 8). Der Timer <code>ssh-login-alert.timer</code> liest alle
   2&nbsp;Minuten das Login-Protokoll <code>wtmp</code> und schickt alle neuen Anmeldungen eines Durchgangs

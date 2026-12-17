@@ -125,16 +125,29 @@
 # one and went down with the next root password change). PHP reads the
 # mounted Secret itself, so the password never appears on a command line.
 # Written like Nextcloud does (var_export, same mode, atomic rename).
-# Downtime: from the user task in next_mariadb until the restart below - in a
-# full play that is every role in between plus two rollouts (several minutes),
-# with --tags next_mariadb,next_k3s_deploy two rollouts.
+# Downtime: since 2026-12-17 only from the password change just before (in
+# this file) until the restarted pod is ready - about one rollout. Before,
+# next_mariadb changed it several roles earlier (minutes of 500, review M2).
 # Guards (second review 2026-12-02, B3/B4):
 #   - config.php is read under a shared lock and must look complete, so a
 #     file Nextcloud is rewriting at that moment is never taken for empty and
 #     replaced by one that holds only the password.
 #   - A trial login with the new password comes before the write. After a
 #     vault change, a run with only --tags next_k3s_deploy stops here with a
-#     clear message instead of writing a password the database does not know.
+#     clear message instead of writing a password the database does not know
+#     (since 2026-12-17 the database gets it in this file, so this only fires
+#     if that task could not run).
+# A new nextcloud_pass reaches the database only here, right before the
+# copy into config.php (review M2, 2026-12-17); see next_mariadb's
+# tasks/set_app_password.yml.
+- name: Nextcloud | DB user gets the password from the vault
+  ansible.builtin.include_role:
+    name: next_mariadb
+    tasks_from: set_app_password.yml
+  when:
+    - nc_installed_check.rc == 0
+    - not ansible_check_mode
+
 - name: Nextcloud | Newest pod (the old one may still be terminating)
   ansible.builtin.command: >-
     k3s kubectl get pod -n nextcloud -l app=nextcloud

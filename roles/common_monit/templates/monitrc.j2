@@ -8,6 +8,10 @@ set daemon {{ monit_check_interval }}
 set log /var/log/monit.log
 set idfile  /var/lib/monit/id
 set statefile /var/lib/monit/state
+# Alerts that cannot be mailed (relay down at that very moment) are queued
+# here and sent on the next cycle; without it Monit drops them (a state
+# change is mailed only once). Found missing 2026-12-17; up to 100 events.
+set eventqueue basedir /var/lib/monit/events slots 100
 
 # --- Mail relay (same relay/credentials as msmtp; implicit SSL on 465) ---
 # Monit 6 has no STARTTLS keyword; `using ssl` = implicit SSL, standard port

@@ -348,8 +348,11 @@
     #     ours. Only a warning: the manual may lag or lead the release; the
     #     web updater (updater/) and richdocumentscode's proxy.php (Collabora
     #     runs as its own pod) are left out here on purpose.
-    # Neither fails the run - the update itself is done; the summary says what
-    # to look at.
+    # The update itself is done by then, so neither stops the play at this
+    # point. But a probe of our own entry points that answers wrongly is an
+    # outage (login or WebDAV broken), so the play fails at its very end
+    # (since 2026-12-17; before, it was only a line in the debug output and
+    # the run stayed green). The manual comparison stays a warning.
     - name: Update | PHP entry points answer as expected (nginx rewrite allowlist)
       ansible.builtin.uri:
         url: "https://{{ nextcloud_hostname }}{{ item.path }}"
@@ -389,6 +392,18 @@
           {{ ((nc_nginx_manual.content | default('') | regex_replace('<[^>]+>', ''))
               | regex_findall('rewrite \^/\(\?!(.*?)\) /index\.php') + [''])[0].split('|') }}
       check_mode: false
+
+    - name: Update | Probes that did not answer as expected (start empty)
+      ansible.builtin.set_fact:
+        nc_entry_bad: []
+
+    - name: Update | Probes that did not answer as expected
+      ansible.builtin.set_fact:
+        nc_entry_bad: "{{ nc_entry_bad + [item.item.path ~ ' (' ~ (item.status | default('no answer')) ~ ')'] }}"
+      loop: "{{ nc_entry_probe.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+      when: item.status | default(-1) not in item.item.status
 
     - name: Update | PHP entry points - result
       ansible.builtin.debug:
@@ -431,3 +446,10 @@
                | map(attribute='key') | join(', ') or 'none' }}"
           - "Apps updated: {{ app_update.stdout_lines | default([]) | select('search', ' updated$') | list | length }}"
           - "{{ pod_status.stdout_lines }}"
+
+    - name: Update | Fail the run if an entry point probe was not as expected
+      ansible.builtin.fail:
+        msg: >-
+          The update is done, but these probes did not answer as expected:
+          {{ nc_entry_bad | join(', ') }} - see "PHP entry points - result" above.
+      when: nc_entry_bad | length > 0

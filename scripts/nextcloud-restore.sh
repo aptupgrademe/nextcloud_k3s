@@ -46,7 +46,14 @@ fi
 # host_vars); DB_NAME=... overrides it for a host that differs.
 DB_NAME="${DB_NAME:-${ENV}_nextcloud}"
 REMOTE_USER="root"
-BACKUP_DIR="${BACKUP_DIR:-/data/backup/nextcloud-data/$ENV}"
+# Default: the layout of scripts/nextcloud-backup/README.md. A backup machine
+# with DATA_ROOT (README, "Other layouts") keeps <DATA_ROOT>/<name> instead:
+# DATA_ROOT=/storage/nextcloud ./nextcloud-restore.sh prod-a
+if [[ -n "${DATA_ROOT:-}" ]]; then
+  BACKUP_DIR="${BACKUP_DIR:-$DATA_ROOT/$ENV}"
+else
+  BACKUP_DIR="${BACKUP_DIR:-/data/backup/nextcloud-data/$ENV}"
+fi
 
 # Address and SSH port come from the (gitignored) Ansible inventory, so no real
 # address is ever hardcoded in this tracked file - see lib/inventory-lookup.sh.
@@ -99,6 +106,13 @@ echo "    This OVERWRITES code, data and database on $REMOTE_HOST."
 read -r -p "    Type the environment name ($ENV) to continue: " answer || { echo "Aborted (no confirmation on stdin)."; exit 1; }
 [[ "$answer" == "$ENV" ]] || { echo "Aborted."; exit 1; }
 
+# From here on the instance is half restored if the script stops: say what
+# is left to undo (found 2026-12-17: an error in step 8 left the cron pause
+# file and maintenance mode behind without a word).
+trap 'echo ""; echo "ERROR: restore stopped (line $LINENO). Left behind on $REMOTE_HOST, check by hand:";
+      echo "  - cron pause file $CRON_PAUSE_FILE (rm -f; cron.php is skipped while it exists)";
+      echo "  - maintenance mode (occ maintenance:mode --off), notify-push scaled to 0"' ERR
+
 echo "[1/8] Enabling maintenance mode ..."
 $SSH_CMD "$OCC maintenance:mode --on" || true
 
@@ -142,6 +156,35 @@ $SSH_CMD "k3s kubectl wait pod \
   --selector app=$DEPLOYMENT -n $NAMESPACE \
   --for=condition=ready --timeout=300s"
 
+# config.php came back from the backup with the passwords of that day. A
+# DB or Redis password rotated since then is in the Secret only, and every
+# occ call below would fail. PHP in the pod reads both from the mounted
+# Secret (never on a command line) and writes them into config.php.
+echo "[7b/8] Taking the current DB and Redis passwords into config.php ..."
+POD="$($SSH_CMD "k3s kubectl get pod -n $NAMESPACE -l app=$DEPLOYMENT --sort-by=.metadata.creationTimestamp -o jsonpath='{.items[-1:].metadata.name}'")"
+$SSH_CMD "k3s kubectl exec -i -n $NAMESPACE $POD -c nextcloud-fpm -- runuser -u www-data -- php" <<'PHP'
+<?php
+$f = '/var/www/html/config/config.php';
+include $f;
+if (!is_array($CONFIG ?? null) || empty($CONFIG['installed'])) { fwrite(STDERR, "config.php looks incomplete\n"); exit(1); }
+$old = $CONFIG;
+$p = rtrim((string) @file_get_contents('/etc/secrets/mysql-password'), "\n");
+if ($p !== '') { $CONFIG['dbpassword'] = $p; }
+$r = '/var/www/html/config/redis.config.php';
+if (is_readable($r) && isset($CONFIG['redis'])) {
+  $keep = $CONFIG; unset($CONFIG); include $r; $want = $CONFIG['redis']['password'] ?? null; $CONFIG = $keep;
+  if ($want !== null) { $CONFIG['redis']['password'] = $want; }
+}
+if ($CONFIG === $old) { echo "  unchanged\n"; exit(0); }
+$t = $f . '.restore-tmp';
+if (file_put_contents($t, "<?php\n\$CONFIG = " . var_export($CONFIG, true) . ";\n") === false) { exit(1); }
+chmod($t, fileperms($f) & 0777);
+rename($t, $f) or exit(1);
+echo "  updated\n";
+PHP
+# OPcache (validate_timestamps=0) still holds the restored file: restart once.
+$SSH_CMD "k3s kubectl rollout restart deployment/$DEPLOYMENT -n $NAMESPACE && k3s kubectl rollout status deployment/$DEPLOYMENT -n $NAMESPACE --timeout=300s"
+
 echo "[8/8] Rebuilding file index and disabling maintenance mode ..."
 $SSH_CMD "$OCC maintenance:mode --off"
 $SSH_CMD "$OCC maintenance:data-fingerprint"
@@ -164,6 +207,7 @@ for APPDIR in ${IID:+$($SSH_CMD "ls $REMOTE_DATA_DIR/appdata_$IID" | grep -vx pr
 done
 $SSH_CMD "k3s kubectl scale deployment/notify-push -n $NAMESPACE --replicas=1" || true
 $SSH_CMD "rm -f $CRON_PAUSE_FILE"
+trap - ERR
 
 # Security review M7 (2026-12-01): the code comes back from the backup, so a
 # web shell in it would come back too. Nextcloud's own signature check shows

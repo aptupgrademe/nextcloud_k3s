@@ -150,7 +150,7 @@
     mode: "0700"
     owner: root
     content: |
-      import json, urllib.request, base64, os, sys
+      import json, urllib.request, urllib.error, base64, os, sys
 
       BASE = "http://127.0.0.1:3000"
       USER = os.environ["GF_USER"]
@@ -237,15 +237,6 @@
               80, "gt",
               "Root-Partition ist zu mehr als 80% gefüllt – bitte Speicherplatz freigeben!",
               "disk_used_pct",
-          ),
-          make_rule(
-              "alert-disk-data",
-              "Daten-Partition > 80%",
-              '(node_filesystem_size_bytes{mountpoint=~"/srv|/var"} - node_filesystem_free_bytes{mountpoint=~"/srv|/var"}) '
-              '/ node_filesystem_size_bytes{mountpoint=~"/srv|/var"} * 100',
-              80, "gt",
-              "Daten-Partition (/srv oder /var) ist zu mehr als 80% gefüllt!",
-              "disk_data_pct",
           ),
           make_rule(
               "alert-memory",
@@ -445,6 +436,24 @@
               "trivy_ok",
           ),
       ]
+
+      # Rules that were removed from the list above. Grafana keeps a rule
+      # until it is deleted, so the upsert alone would leave it running.
+      #   alert-disk-data  (2026-12-17): filtered on mountpoint /srv|/var, and
+      #                    no host has such a mount - the data lives on "/".
+      #                    No series, noDataState OK: green forever. The root
+      #                    rule above covers the disk.
+      retired = ["alert-disk-data"]
+      for uid in retired:
+          # DELETE answers 204 without a body (json.load -> ValueError);
+          # 404 means already gone. Anything else is a real error.
+          try:
+              api(f"/api/v1/provisioning/alert-rules/{uid}", method="DELETE")
+          except ValueError:
+              print(f"  deleted: {uid}")
+          except urllib.error.HTTPError as e:
+              if e.code != 404:
+                  raise
 
       for rule in rules:
           uid = rule["uid"]
