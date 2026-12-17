@@ -141,6 +141,12 @@
 # Kubernetes 1.30, so an exec with a ServiceAccount token matched "get by
 # system:serviceaccounts -> None" first and was never logged - exactly the
 # case the Loki alert alert-log-k8s-exec is for.
+# 2026-12-17 (log check): also dropped, ~47 % of the remaining log on cvjm
+# (~25 MB/day): TokenReviews and SubjectAccessReviews (metrics-server and the
+# kubelet asking the API server "is this token valid / may it do that" -
+# a question, not an action, 35 %) and the node status heartbeat of the
+# cloud controller and the kubelet (nodes/status patch, 12 %). Still logged:
+# every secret watch/read and every kubectl exec (the alert above).
 - name: K3s | Deploy audit policy (CIS 3.2.1/3.2.2)
   ansible.builtin.copy:
     dest: /etc/rancher/k3s/audit-policy.yaml
@@ -166,6 +172,25 @@
           resources:
             - group: ""
               resources: ["events"]
+        - level: None
+          verbs: ["create"]
+          resources:
+            - group: "authentication.k8s.io"
+              resources: ["tokenreviews"]
+            - group: "authorization.k8s.io"
+              resources: ["subjectaccessreviews"]
+        - level: None
+          verbs: ["patch", "update"]
+          users: ["k3s-cloud-controller-manager"]
+          resources:
+            - group: ""
+              resources: ["nodes/status"]
+        - level: None
+          verbs: ["patch", "update"]
+          userGroups: ["system:nodes"]
+          resources:
+            - group: ""
+              resources: ["nodes/status"]
         - level: Metadata
           resources:
             - group: ""
