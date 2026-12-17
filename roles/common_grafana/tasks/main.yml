@@ -3,8 +3,9 @@
 # Role: common_grafana
 # Purpose: Install Grafana OSS on AlmaLinux 9, configure a Prometheus
 #          datasource, import four dashboards (1860 Node Exporter Full,
-#          7362 MySQL Overview, 25545 PHP-FPM from grafana.com, our own
-#          Container-Ressourcen from files/) and set up e-mail alerting.
+#          7362 MySQL Overview from grafana.com, our own PHP-FPM (derived
+#          from 25545) and Container-Ressourcen from files/) and set up
+#          e-mail alerting.
 #          Grafana is reached through an SSH tunnel (127.0.0.1:3000, default since
 #          2026-12-01) or, with grafana_ingress_enabled, via the K3s Ingress at
 #          /grafana/ on the main hostname.

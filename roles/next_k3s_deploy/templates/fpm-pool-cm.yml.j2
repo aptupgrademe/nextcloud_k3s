@@ -13,10 +13,11 @@ data:
     pm.status_path = /fpm-status
     ; No FPM access log: it only repeated the nginx container's log of the same
     ; pod with less detail (no client, no size), and more than half of it was
-    ; the exporter polling /fpm-status every 15 s (~410 lines an hour, found
+    ; the metrics poll of /fpm-status every 15 s (~410 lines an hour, found
     ; 2026-12-07). access.suppress_path[] does not help there: php-fpm never
-    ; suppresses requests with a query string, and the exporter asks for
-    ; /fpm-status?json&full. FPM errors and the slowlog are not affected.
+    ; suppresses requests with a query string, and the poll asks for
+    ; /fpm-status?openmetrics (until 2026-12-17 the exporter's ?json&full).
+    ; FPM errors and the slowlog are not affected.
     access.log = /dev/null
     slowlog = /proc/1/fd/2
     request_slowlog_timeout = 5s
@@ -26,7 +27,7 @@ data:
     ; keeps one harmless "ERROR: failed to ptrace(ATTACH)" line (checked
     ; 2026-10-02). Accepted on purpose: allowing SYS_PTRACE would weaken the
     ; container, and request_slowlog_timeout = 0 would also zero the
-    ; slow-request counter of the php-fpm exporter (Grafana dashboard PHP-FPM, 25545).
+    ; slow-request counter phpfpm_slow_requests (Grafana dashboard PHP-FPM).
     request_slowlog_trace_depth = 0
 
     ; --- Hard limit per request ---

@@ -320,7 +320,6 @@
         {{ _info }}  Nextcloud FPM    : {{ nextcloud_image_fpm }}
         {{ _info }}  nginx sidecar    : {{ nextcloud_image_nginx }}
         {{ _info }}  Collabora        : {{ nextcloud_image_collabora }}
-        {{ _info }}  fpm-exporter     : {{ nextcloud_image_fpm_exporter }}
         {{ _info }}  node-exporter    : {{ node_exporter_version }}
         {{ _info }}  Prometheus       : {{ prometheus_version }}
 

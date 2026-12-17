@@ -139,8 +139,7 @@
          | map('regex_replace', '^docker[.]io/(library/)?', '') | unique | list }}
     _va_expected: >-
       {{ (([kube_state_metrics_image] if kube_state_metrics_image is defined else [])
-          + [nextcloud_image_fpm, nextcloud_image_nginx, nextcloud_image_collabora,
-             nextcloud_image_fpm_exporter])
+          + [nextcloud_image_fpm, nextcloud_image_nginx, nextcloud_image_collabora])
          | map('regex_replace', '^docker[.]io/(library/)?', '') | unique | list }}
     _va_rows: []
 

@@ -1155,7 +1155,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <h2>Monitoring</h2>
 
 <p>
-  Der Monitoring-Stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + php-fpm_exporter, dazu Loki/Alloy für die Logs)
+  Der Monitoring-Stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + PHP-FPM-Statusseite (ohne Exporter, seit 17.12.2026), dazu Loki/Alloy für die Logs)
   läuft teils als Host-Dienste, teils als Sidecar-Container im Nextcloud-K3s-Pod.
   Seit 01.12.2026 ist Grafana nur noch über einen SSH-Tunnel erreichbar:
   <code>ssh -N -L 3000:127.0.0.1:3000 -p &lt;SSH-Port&gt; root@&lt;host&gt;</code>, dann
@@ -1191,7 +1191,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
     <div class="label">Grafana</div>
     <div class="value"><code>http://localhost:3000/grafana/</code> (SSH-Tunnel)</div>
     <p style="margin-top:8px;font-size:13px;color:var(--muted)">
-      Dashboards: Node Exporter Full (1860), MySQL Overview (7362), PHP-FPM (25545), Container-Ressourcen (eigenes, seit 19.10.2026), fail2ban – Bans (Loki, seit 21.10.2026)<br>
+      Dashboards: Node Exporter Full (1860), MySQL Overview (7362), PHP-FPM (eigenes, abgeleitet von 25545, seit 17.12.2026), Container-Ressourcen (eigenes, seit 19.10.2026), fail2ban – Bans (Loki, seit 21.10.2026)<br>
       Login: Grafana-Admin-Passwort aus vault.yml
     </p>
   </div>
@@ -1228,10 +1228,10 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
     </p>
   </div>
   <div class="card">
-    <div class="label">php-fpm_exporter</div>
+    <div class="label">PHP-FPM-Metriken</div>
     <div class="value"><code>127.0.0.1:30254</code> (NodePort)</div>
     <p style="margin-top:8px;font-size:13px;color:var(--muted)">
-      Sidecar im Nextcloud-Pod; Prometheus scrapt via NodePort 30254<br>
+      nginx-Sidecar im Nextcloud-Pod reicht <code>/fpm-status?openmetrics</code> von PHP-FPM als <code>:9253/metrics</code> durch (bis 17.12.2026 ein php-fpm_exporter-Sidecar, seit 2022 ohne Release); Prometheus scrapt via NodePort 30254<br>
       Prometheus-Job: <code>php_fpm_nextcloud</code>
     </p>
   </div>
@@ -1367,8 +1367,11 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   </tr>
 </table>
 
-<h4>PHP-FPM (ID 25545) – PHP-Prozesspool</h4>
-<p>Zeigt wie gut PHP-FPM die eingehenden Nextcloud-Anfragen verarbeitet (K3s-Pod, NodePort 30254).</p>
+<h4>PHP-FPM (eigenes, abgeleitet von ID 25545) – PHP-Prozesspool</h4>
+<p>Zeigt wie gut PHP-FPM die eingehenden Nextcloud-Anfragen verarbeitet (K3s-Pod, NodePort 30254).
+Die Daten kommen seit 17.12.2026 direkt aus der Statusseite von PHP-FPM; Werte pro einzelnem Worker
+(Speicher, CPU, Dauer) gibt es dort nicht, diese Panels sind entfallen. „FPM erreichbar“ nutzt die
+Prometheus-Metrik <code>up</code> des Scrape-Jobs.</p>
 <table>
   <tr><th>Panel</th><th>Was man abliest</th></tr>
   <tr>
@@ -2689,8 +2692,8 @@ oder wieder einbaut. Beides geprüft am 2026-09-14.</p>
     <td><code>next_mariadb</code>, <code>common_mysqld_exporter</code></td>
   </tr>
   <tr>
-    <td>php-fpm-exporter ohne root</td>
-    <td>Der Exporter-Sidecar im Nextcloud-Pod läuft als <code>nobody</code> (UID 65534, <code>runAsNonRoot</code>) statt als root – er spricht nur per TCP mit PHP-FPM. Seit 14.10.2026 in der Vorlage; wird mit dem nächsten <code>next_k3s_deploy</code>-Lauf aktiv (Pod-Neustart).</td>
+    <td>Kein Exporter-Container für PHP-FPM</td>
+    <td>Bis 17.12.2026 lief ein php-fpm_exporter-Sidecar im Nextcloud-Pod (seit 14.10.2026 als <code>nobody</code>). Er wurde seit 2022 nicht mehr veröffentlicht und brachte über 150 CVE-Funde mit (altes Go, OpenSSL 1.1). Seitdem liefert PHP-FPM seine Metriken selbst; der nginx-Sidecar gibt auf Port 9253 nur <code>/metrics</code> mit fest vorgegebener FastCGI-Anfrage weiter.</td>
     <td><code>next_k3s_deploy</code></td>
   </tr>
 </table>
@@ -2887,7 +2890,7 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
         der öffentlichen IPv4/IPv6-Adressen.
         Grund: kube-proxy DNAT'et NodePorts für jede lokale Ziel-Adresse (auch die öffentliche IP) und
         leitet sie danach in die FORWARD-Chain – sie umgehen damit die INPUT-Regeln. Ohne diese Chain
-        wären die Prometheus-Exporter (damals <code>:30104</code>/<code>:30253</code>, heute der php-fpm-Exporter auf <code>:30254</code> und kube-state-metrics auf <code>:30808</code>) aus dem Internet
+        wären die Prometheus-Exporter (damals <code>:30104</code>/<code>:30253</code>, heute die PHP-FPM-Metriken auf <code>:30254</code> und kube-state-metrics auf <code>:30808</code>) aus dem Internet
         erreichbar. Prometheus scrapt sie über <code>127.0.0.1</code> (<code>k3s_nodeport_scrape_ip</code>; die Host-IP nur mit <code>k3s_kube_proxy_nftables</code>) – localhost bleibt
         unberührt.<br><strong>Bis 30.09.2026</strong> lief die Chain mit Priority <code>raw</code> (vor conntrack) und
         verwarf <em>jedes</em> Paket in diesem Bereich – auch Antworten auf Pod-Verbindungen nach außen: flannel

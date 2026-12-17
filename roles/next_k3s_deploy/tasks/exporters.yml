@@ -1,14 +1,15 @@
 ---
 # =============================================================================
 # Nextcloud exporter NodePort Service
-# Exposes php-fpm_exporter (nextcloud pod) to host-side Prometheus via NodePort.
+# Exposes the PHP-FPM metrics (nginx sidecar :9253, until 2026-12-17 the
+# php-fpm_exporter sidecar) to host-side Prometheus via NodePort.
 # mysqld_exporter for Nextcloud's host MariaDB is handled by common_mysqld_exporter.
 # =============================================================================
 #
 # Uses THE K8S APPLY PATTERN (explained in common_k3s/tasks/main.yml): the
 # template is rendered on the controller, parsed into objects and applied via
 # the API; "changed" only when a live object really differs.
-# A NodePort exposes the PHP-FPM exporter sidecar on the host for the
+# A NodePort exposes the PHP-FPM metrics port on the host for the
 # host's Prometheus (the firewall drops NodePorts from outside).
 
 - name: Exporters | Apply exporter NodePort service

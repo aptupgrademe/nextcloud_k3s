@@ -77,6 +77,12 @@
         state: absent
       loop: [1860, 4912, 7362, 25545]
 
+    # 25545 is no longer downloaded (own file since 2026-12-17, see below).
+    - name: Grafana | Remove the old download of dashboard 25545
+      ansible.builtin.file:
+        path: "{{ download_dir }}/grafana-dashboard-25545.json"
+        state: absent
+
     # -----------------------------------------------------------------------------
     # Dashboard 1860 – Node Exporter Full
     # -----------------------------------------------------------------------------
@@ -226,28 +232,18 @@
 
 
     # -----------------------------------------------------------------------------
-    # Dashboard 25545 – PHP-FPM (php-fpm_exporter on a plain host)
+    # PHP-FPM – our own dashboard (files/php-fpm.json), derived from 25545
     # -----------------------------------------------------------------------------
-    # Replaced 4912 on 2026-10-26: 4912 was built for hipages' own cluster and
-    # filters every query on labels we do not have (app, hip_new,
-    # kubernetes_namespace, pod_name, container_name="fpm") - every panel
-    # showed N/A. 25545 uses the same exporter metrics with job/instance only;
-    # all of its queries return data here. Pinned to revision 1 (single
-    # author), imported under the old uid so the broken dashboard is replaced.
-    - name: Grafana | Download dashboard 25545 from Grafana.com
-      ansible.builtin.get_url:
-        url: "https://grafana.com/api/dashboards/25545/revisions/{{ grafana_dashboard_25545_revision }}/download"
-        checksum: "sha256:{{ grafana_dashboard_25545_sha256 }}"
-        dest: "{{ download_dir }}/grafana-dashboard-25545.json"
-        mode: "0644"
-        force: false
-
-    - name: Grafana | Read dashboard JSON 25545 from remote host
-      ansible.builtin.slurp:
-        src: "{{ download_dir }}/grafana-dashboard-25545.json"
-      register: dashboard_25545_raw
-
-    - name: Grafana | Import dashboard 25545 via Grafana API
+    # 25545 (grafana.com, revision 1) replaced 4912 on 2026-10-26: 4912 filtered
+    # every query on hipages' own cluster labels and showed N/A. Since
+    # 2026-12-17 there is no exporter any more: Prometheus scrapes PHP-FPM's
+    # own status page (/fpm-status?openmetrics through the nginx sidecar,
+    # nginx-cm.yml.j2). That page has no per-worker series (phpfpm_process_*)
+    # and no phpfpm_scrape_failures, so the panels built on them were removed;
+    # "pools up" uses Prometheus' own up instead (phpfpm_up is missing, not 0,
+    # when FPM does not answer). Same uid as before, so the import replaces the
+    # old dashboard. The file lives in the repo: no download, no checksum.
+    - name: Grafana | Import dashboard PHP-FPM via Grafana API
       ansible.builtin.uri:
         url: "http://127.0.0.1:3000/api/dashboards/import"
         method: POST
@@ -257,8 +253,7 @@
         body_format: json
         body:
           dashboard: >-
-            {{ dashboard_25545_raw.content | b64decode | from_json
-               | combine({'uid': 'f67a223d-b1b6-4f5a-8c5d-233a7a8aeb98', 'title': 'PHP-FPM', 'id': none}) }}
+            {{ lookup('ansible.builtin.file', 'php-fpm.json') | from_json }}
           overwrite: true
           inputs:
             - name: "DS_PROMETHEUS"

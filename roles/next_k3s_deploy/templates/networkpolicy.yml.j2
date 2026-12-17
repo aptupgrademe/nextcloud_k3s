@@ -179,7 +179,8 @@ spec:
     ports:
     - protocol: TCP
       port: 80
-  # php-fpm-exporter, scraped by the host's Prometheus via NodePort (SNAT
+  # PHP-FPM metrics (nginx sidecar :9253, until 2026-12-17 the
+  # php-fpm-exporter), scraped by the host's Prometheus via NodePort (SNAT
   # source not pinnable, same reasoning as the blog's policy).
   - from:
     - ipBlock:

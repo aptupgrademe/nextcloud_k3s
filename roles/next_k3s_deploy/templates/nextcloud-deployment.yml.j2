@@ -56,7 +56,7 @@ spec:
                               ~ lookup('ansible.builtin.template', 'nginx-cm.yml.j2')
                               ~ lookup('ansible.builtin.template', 'secret.yml.j2')) | hash('sha256') }}"
     spec:
-      # Nextcloud/nginx/exporter never talk to the Kubernetes API — no SA token needed.
+      # Nextcloud and nginx never talk to the Kubernetes API — no SA token needed.
       automountServiceAccountToken: false
       # "mariadb" and "redis" (dbhost in config.php, host in redis.config.php)
       # are Services whose only endpoint is the host itself
@@ -334,52 +334,10 @@ spec:
           failureThreshold: 3
 
       # -------------------------------------------------------------------
-      # Container 2: php-fpm_exporter – Prometheus metrics for PHP-FPM
-      # Scrapes the FPM status page via FastCGI on 127.0.0.1:9000.
-      # Requires pm.status_path = /fpm-status in the FPM pool config.
-      # -------------------------------------------------------------------
-      - name: php-fpm-exporter
-        image: {{ nextcloud_image_fpm_exporter }}
-        # Had no securityContext at all, unlike its siblings. Static Go
-        # binary on a high port that never switches user: no capabilities.
-        # Runs as nobody (65534) since 2026-10-14 - before, the image default
-        # made it root. It only talks to PHP-FPM over TCP, so no user needed.
-        securityContext:
-          runAsUser: 65534
-          runAsGroup: 65534
-          runAsNonRoot: true
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop: [ALL]
-          seccompProfile:
-            type: RuntimeDefault
-          # Stateless scraper, writes nothing to disk (parity with the blog's
-          # identical php-fpm-exporter sidecar, which has run read-only live).
-          readOnlyRootFilesystem: true
-        env:
-        - name: PHP_FPM_SCRAPE_URI
-          value: "tcp://127.0.0.1:9000/fpm-status"
-        - name: PHP_FPM_FIX_PROCESS_COUNT
-          value: "true"
-        ports:
-        - containerPort: 9253
-          name: metrics
-        resources:
-          requests:
-            memory: "16Mi"
-            cpu: "10m"
-          # cpu 200m (was 50m): at 50m the exporter was CFS-throttled in up to
-          # 69 % of its periods during a scrape - the "Container-CPU gedrosselt"
-          # alert and its occasional i/o timeouts (2026-10-22). It idles at ~1m.
-          # 500m (2026-12-17): at 200m still throttled in 6 % of its periods on
-          # cvjm (3158 of 50889, 369 s in about three hours) - scrape bursts.
-          limits:
-            memory: "64Mi"
-            cpu: "500m"
-
-      # -------------------------------------------------------------------
-      # Container 3: Nginx sidecar
+      # Container 2: Nginx sidecar
       # Serves static files from the shared volume, proxies PHP to FPM.
+      # Also serves PHP-FPM's metrics on :9253 (nginx-cm.yml.j2) since
+      # 2026-12-17; until then a hipages php-fpm_exporter container did.
       # -------------------------------------------------------------------
       - name: nginx
         image: {{ nextcloud_image_nginx }}
@@ -401,6 +359,8 @@ spec:
         ports:
         - containerPort: 80
           name: http
+        - containerPort: 9253
+          name: metrics
         volumeMounts:
         - name: nextcloud-www
           mountPath: /var/www/html

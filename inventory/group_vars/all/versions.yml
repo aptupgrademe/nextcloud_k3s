@@ -34,7 +34,6 @@ kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metr
 nextcloud_image_fpm:          "nextcloud:35.0.4-fpm"         # majors one at a time (35 -> 36)
 nextcloud_image_nginx:        "nginx:1.30.9-alpine"          # nginx stable branch, see notes
 nextcloud_image_collabora:    "collabora/code:26.04.6.2.1"
-nextcloud_image_fpm_exporter: "hipages/php-fpm_exporter:2.2.0"
 # busybox (init containers): tag + digest since 2026-12-01 (review N5); was the
 # floating "busybox:1", which pointed to this same image then. Renovate updates both.
 nextcloud_image_busybox:      "busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
@@ -47,8 +46,6 @@ grafana_dashboard_1860_revision: 46     # Node Exporter Full, 2026-10-31
 grafana_dashboard_1860_sha256: "e58ddc5dc535d4c901f94da9648bc3e3d5ae7b6f78e98e185bce8b289961cea3"
 grafana_dashboard_7362_revision: 5      # MySQL Overview, 2018-08-07
 grafana_dashboard_7362_sha256: "596ee0eb4298db45c0772529ba6034841ae3142f4c406b868e224a5214950572"
-grafana_dashboard_25545_revision: 1     # PHP-FPM (VM)
-grafana_dashboard_25545_sha256: "bb271ed1b3ea24ce0c20ecc116cde39787c7e2fa52f16a8bb0c6956ab13d874b"
 
 nextcloud_redis_stream:       "7"                            # AppStream module stream (EL9 default: 6 = 6.2)
 
@@ -220,8 +217,7 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #     MariaDB:   hub.docker.com/_/mariadb/tags
 #     nginx:     hub.docker.com/_/nginx/tags      (filter: *-alpine)
 #     Redis:     hub.docker.com/_/redis/tags      (filter: *-alpine)
-#     exporters: github.com/prometheus/mysqld_exporter/releases,
-#                github.com/hipages/php-fpm_exporter/releases
+#     exporters: github.com/prometheus/mysqld_exporter/releases
 #   A changed tag here is rolled out by the deploy playbooks (rollout restart).
 #   A rebuilt image under the SAME tag is picked up by nextcloud-update.yml (role common_image_refresh).
 #

@@ -60,7 +60,8 @@ scrape_configs:
         labels:
           instance: "nextcloud"
 
-  # PHP-FPM – K3s pod (Nextcloud) via NodePort 30254 → php-fpm_exporter sidecar
+  # PHP-FPM – K3s pod (Nextcloud) via NodePort 30254 → nginx sidecar :9253/metrics
+  # (PHP-FPM's own status page as text; the php-fpm_exporter sidecar until 2026-12-17)
   - job_name: "php_fpm_nextcloud"
     static_configs:
       - targets: ["{{ k3s_nodeport_scrape_ip }}:30254"]

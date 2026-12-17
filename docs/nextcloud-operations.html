@@ -1150,7 +1150,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
 <h2>Monitoring</h2>
 
 <p>
-  The monitoring stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + php-fpm_exporter, plus Loki/Alloy for logs)
+  The monitoring stack (Prometheus + Grafana + Node Exporter + mysqld_exporter + redis_exporter + the PHP-FPM status page (no exporter since 2026-12-17), plus Loki/Alloy for logs)
   runs partly as host services, partly as sidecar containers in the Nextcloud K3s pod.
   Since 2026-12-01 Grafana is reachable only through an SSH tunnel:
   <code>ssh -N -L 3000:127.0.0.1:3000 -p &lt;ssh port&gt; root@&lt;host&gt;</code>, then
@@ -1185,7 +1185,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
     <div class="label">Grafana</div>
     <div class="value"><code>http://localhost:3000/grafana/</code> (SSH tunnel)</div>
     <p style="margin-top:8px;font-size:13px;color:var(--muted)">
-      Dashboards: Node Exporter Full (1860), MySQL Overview (7362), PHP-FPM (25545), Container-Ressourcen (our own, since 2026-10-19), fail2ban – Bans (Loki, since 2026-10-21)<br>
+      Dashboards: Node Exporter Full (1860), MySQL Overview (7362), PHP-FPM (our own, derived from 25545, since 2026-12-17), Container-Ressourcen (our own, since 2026-10-19), fail2ban – Bans (Loki, since 2026-10-21)<br>
       Login: Grafana admin password from vault.yml
     </p>
   </div>
@@ -1222,10 +1222,10 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
     </p>
   </div>
   <div class="card">
-    <div class="label">php-fpm_exporter</div>
+    <div class="label">PHP-FPM metrics</div>
     <div class="value"><code>127.0.0.1:30254</code> (NodePort)</div>
     <p style="margin-top:8px;font-size:13px;color:var(--muted)">
-      Sidecar in the Nextcloud pod; Prometheus scrapes via NodePort 30254<br>
+      The nginx sidecar in the Nextcloud pod passes PHP-FPM's <code>/fpm-status?openmetrics</code> through as <code>:9253/metrics</code> (until 2026-12-17 a php-fpm_exporter sidecar, no release since 2022); Prometheus scrapes via NodePort 30254<br>
       Prometheus job: <code>php_fpm_nextcloud</code>
     </p>
   </div>
@@ -1361,8 +1361,11 @@ k3s kubectl logs -n nextcloud deployment/nextcloud -c nextcloud-fpm -f | grep -i
   </tr>
 </table>
 
-<h4>PHP-FPM (ID 25545) – PHP Process Pool</h4>
-<p>Shows how well PHP-FPM handles incoming Nextcloud requests (K3s pod, NodePort 30254).</p>
+<h4>PHP-FPM (our own, derived from ID 25545) – PHP Process Pool</h4>
+<p>Shows how well PHP-FPM handles incoming Nextcloud requests (K3s pod, NodePort 30254).
+Since 2026-12-17 the data comes straight from PHP-FPM's status page; it has no values per single
+worker (memory, CPU, duration), so those panels were dropped. "FPM erreichbar" uses Prometheus'
+own <code>up</code> metric of the scrape job.</p>
 <table>
   <tr><th>Panel</th><th>What to read</th></tr>
   <tr>
@@ -2860,7 +2863,7 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
         <strong>new</strong> connections (<code>ct state new</code>) to the NodePort range (30000–32767) aimed at the public IPv4/IPv6 addresses. Reason: kube-proxy
         DNATs NodePorts for any dst-type LOCAL address (including the public IP) and then routes them
         through FORWARD — bypassing the INPUT rules. Without this chain the Prometheus exporters
-        (then <code>:30104</code>/<code>:30253</code>, today the php-fpm exporter on <code>:30254</code> and kube-state-metrics on <code>:30808</code>) were reachable from the internet. Prometheus scrapes
+        (then <code>:30104</code>/<code>:30253</code>, today the PHP-FPM metrics on <code>:30254</code> and kube-state-metrics on <code>:30808</code>) were reachable from the internet. Prometheus scrapes
         them via <code>127.0.0.1</code> (<code>k3s_nodeport_scrape_ip</code>; the host IP only with <code>k3s_kube_proxy_nftables</code>), so loopback stays untouched.<br><strong>Until 2026-09-30</strong> the chain ran at
         <code>raw</code> priority (before conntrack) and dropped <em>every</em> packet in that range, including replies to
         outbound pod connections: flannel masquerades pod egress with <code>--random-fully</code> across the whole port space,

@@ -34,12 +34,14 @@ spec:
   # review N5). The former split(':')[0] took the part before the FIRST
   # colon - "nginx:5000/evil/image" passed as "nginx" (a registry called
   # nginx on port 5000). Allowed: the official images with or without
-  # docker.io/ and library/, the two Docker Hub user images, the ACME solver;
-  # then an optional tag and an optional digest - nothing else.
+  # docker.io/ and library/, the Docker Hub user image collabora/code, the
+  # ACME solver; then an optional tag and an optional digest - nothing else.
+  # hipages/php-fpm_exporter left the list 2026-12-17 (PHP-FPM's own
+  # /fpm-status?openmetrics through the nginx sidecar replaced it).
   variables:
   - name: allowedImage
     expression: >
-      '^((docker\\.io/)?(library/)?(busybox|nextcloud|nginx)|(docker\\.io/)?(collabora/code|hipages/php-fpm_exporter)|quay\\.io/jetstack/cert-manager-acmesolver)(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$'
+      '^((docker\\.io/)?(library/)?(busybox|nextcloud|nginx)|(docker\\.io/)?collabora/code|quay\\.io/jetstack/cert-manager-acmesolver)(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[0-9a-f]{64})?$'
   validations:
   - expression: >
       object.spec.containers.all(c, c.image.matches(variables.allowedImage))

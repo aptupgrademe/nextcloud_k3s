@@ -17,7 +17,7 @@ KEY = {  # metric -> what is missing when it has no series
     'node_scrape_collector_success{collector="filesystem"} == 1': 'filesystem collector',
     'mysql_up == 1': 'MariaDB exporter',
     'redis_up == 1': 'Valkey/Redis exporter',
-    'phpfpm_up == 1': 'PHP-FPM exporter',
+    'phpfpm_up == 1': 'PHP-FPM metrics (status page via nginx sidecar)',
     'container_memory_working_set_bytes': 'container metrics (cAdvisor)',
     'kube_pod_status_phase': 'kube-state-metrics',
     'trivy_last_run_timestamp_seconds': 'Trivy textfile metric',

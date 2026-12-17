@@ -202,6 +202,47 @@ data:
         access_log /dev/stdout timing;
         error_log  /dev/stderr warn;
     }
+
+    # -------------------------------------------------------
+    # PHP-FPM metrics for Prometheus (since 2026-12-17)
+    # -------------------------------------------------------
+    # Replaces the hipages php-fpm_exporter sidecar (no release since 2022,
+    # OpenSSL 1.1 and an old Go in the image). PHP-FPM >= 8.1 renders its own
+    # status page as OpenMetrics; the series have the exporter's names
+    # (phpfpm_listen_queue, phpfpm_max_children_reached, phpfpm_active_processes
+    # ...), so the alert rules did not change. Not there any more: the
+    # per-worker series (phpfpm_process_*) and phpfpm_scrape_failures - the
+    # PHP-FPM dashboard (common_grafana/files/php-fpm.json) dropped them.
+    # Port 9253 like the exporter, so the NodePort Service (exporters.yml.j2)
+    # and the NetworkPolicy stay as they were. Nothing but /metrics here, and
+    # the FastCGI request is fixed: no client path or query reaches PHP-FPM.
+    server {
+        listen 9253;
+        server_tokens off;
+        access_log off;
+        error_log  /dev/stderr warn;
+
+        location = /metrics {
+            limit_except GET { deny all; }
+            fastcgi_param  REQUEST_METHOD   GET;
+            fastcgi_param  SCRIPT_NAME      /fpm-status;
+            fastcgi_param  SCRIPT_FILENAME  /fpm-status;
+            fastcgi_param  REQUEST_URI      /fpm-status;
+            fastcgi_param  QUERY_STRING     openmetrics;
+            fastcgi_pass   127.0.0.1:9000;
+            fastcgi_read_timeout 10s;
+            # PHP-FPM answers "application/openmetrics-text; version=1.0.0",
+            # but its output is not strict OpenMetrics: counters without the
+            # _total suffix (phpfpm_max_children_reached, phpfpm_slow_requests
+            # ...). Prometheus parses by the Content-Type, so it is served as
+            # the classic text format, which takes such names as they are
+            # ("# EOF" is just a comment there).
+            fastcgi_hide_header Content-Type;
+            add_header Content-Type "text/plain; version=0.0.4; charset=utf-8" always;
+        }
+
+        location / { return 404; }
+    }
 ---
 # Upload/memory limits are already handled via the official image's
 # PHP_MEMORY_LIMIT/PHP_UPLOAD_LIMIT env vars (see nextcloud-deployment.yml.j2)

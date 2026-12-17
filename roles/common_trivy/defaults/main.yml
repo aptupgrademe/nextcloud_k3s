@@ -28,11 +28,6 @@ trivy_ignore: []
 # Grafana (label accepted="true"), but their findings never mail. After
 # "review" the acceptance lapses on its own and the next run mails them
 # again - the reminder to decide anew. One entry per decision, with reason.
-trivy_accepted_images:
-  - image: docker.io/hipages/php-fpm_exporter
-    review: "2027-01-20"
-    reason: >-
-      No release since 2022 (OpenSSL 1.1, old Go), no maintained alternative.
-      Sidecar in the PHP pod: talks FastCGI to PHP-FPM on 127.0.0.1 and serves
-      /metrics only to Prometheus through a loopback NodePort, no TLS, behind
-      NetworkPolicies. Kept for the PHP-FPM panels. Decided 2026-10-20 (Raphael).
+# Empty since 2026-12-17: the only entry was docker.io/hipages/php-fpm_exporter
+# (no release since 2022), replaced by PHP-FPM's own status page.
+trivy_accepted_images: []

@@ -345,7 +345,8 @@
               "Ein Container ist in 15 min mehr als zweimal neu gestartet (Crash-Schleife?).",
               "container_restarts",
           ),
-          # PHP-FPM (php-fpm-exporter in the app pod). A request
+          # PHP-FPM (its own status page via the nginx sidecar, until
+          # 2026-12-17 the php-fpm-exporter; same metric names). A request
           # in the listen queue waits for a free worker. Short peaks are
           # normal (blog once 30 for one minute, the larger Nextcloud 17 single minutes in
           # 14 days); a queue that stays 5 min never happened up to
@@ -365,7 +366,7 @@
           # phpfpm_max_children_reached counts how often FPM wanted another
           # worker but was at pm.max_children (per pod, resets on restart -
           # increase() handles that). The 80 % rule needs pm.max_children
-          # itself, which the exporter does not export: Nextcloud takes
+          # itself, which the status page does not show: Nextcloud takes
           # nextcloud_fpm_max_children (fpm-pool-cm.yml.j2) - keep in sync.
           make_rule(
               "alert-phpfpm-max-children",
