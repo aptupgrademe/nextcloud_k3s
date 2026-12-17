@@ -89,9 +89,12 @@ findtime = 600
 
 # -----------------------------------------------------------------------------
 # HTTP – Grafana login brute force
-# Grafana is proxied at /grafana/ and, unlike nc-login, has NO
-# ingress rate-limit zone of its own and no application-level lockout - so
-# without this jail its login is the least-throttled auth surface on the box.
+# When Grafana is proxied at /grafana/ (grafana_ingress_enabled; off on the
+# Nextcloud servers since 2026-12-01, SSH tunnel only), it has, unlike
+# nc-login, NO ingress rate-limit zone of its own. Grafana's built-in
+# brute-force protection (on by default: an account is locked after 5 failed
+# logins) is per user, not per address - so without this jail an attacker
+# could still spray passwords across users from one IP.
 # The filter matches only failed logins (HTTP 401), so a successful admin
 # login never counts toward the ban. maxretry is stricter than the WordPress/
 # Nextcloud jails (5 vs 10) because a real admin does not fail five logins in
