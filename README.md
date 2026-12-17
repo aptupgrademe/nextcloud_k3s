@@ -168,10 +168,11 @@ Internet
 | Jail | Trigger | Ban |
 |---|---|---|
 | `sshd` | Failed SSH login (3× / 10 min) | 1 h |
-| `nginx-k3s-wp-login` | POST `/wp-login.php` (10× / 10 min) | 1 h |
+| `nginx-k3s-nc-login` | Failed Nextcloud logins (10× / 10 min) | 1 h |
+| `nginx-k3s-grafana-login` | Failed Grafana logins, HTTP 401 (5× / 10 min) | 1 h |
 | `nginx-k3s-scanner` | 403/404 storm (20× / 60 s) | 1 h |
-| `nginx-k3s-bad-paths` | Known-malicious paths | 24 h |
-| `recidive` | Banned 3× in one day | **30 days** |
+| `nginx-k3s-bad-paths` | Known-malicious paths (2× / 1 h) | 1 h |
+| `recidive` | Banned 3× in one day (bad-paths bans do not count) | **30 days** |
 
 The HTTP jails read the ingress controller's container log. fail2ban expands
 that log path only when a jail starts, but every container restart (and every
@@ -260,6 +261,8 @@ git clone https://github.com/aptupgrademe/nextcloud_k3s.git
 cd nextcloud_k3s
 
 # Set up inventory
+cp inventory/hosts.yml.example inventory/hosts.yml   # add myserver under the right group
+mkdir -p inventory/host_vars/myserver
 cp inventory/host_vars/test/vars.yml.example inventory/host_vars/myserver/vars.yml
 cp inventory/host_vars/test/vault.yml.example inventory/host_vars/myserver/vault.yml
 # Fill in passwords, then encrypt:
