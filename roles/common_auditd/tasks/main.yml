@@ -82,11 +82,25 @@
     group: root
     mode: "0750"
 
+# Linger for root (log check 2026-12-17): without it every root cron run and
+# every Ansible SSH session started and stopped the whole user@0.service
+# manager - 40-55 % of all journal lines and ~6000 SERVICE_START/STOP audit
+# events a day (audit.log rotated through in about 8 days). With linger the
+# manager stays up; sessions come and go without the start/stop cascade.
+- name: auditd | Keep root's systemd user manager running (linger)
+  ansible.builtin.command: loginctl enable-linger root
+  args:
+    creates: /var/lib/systemd/linger/root
+
 - name: auditd | Schedule the audit-event notifier (every 10 minutes)
   ansible.builtin.cron:
     name: "auditd critical-key notifier"
-    minute: "*/10"
+    # Minute 2, 12, 22 ... and low priority (2026-12-17): at */10 it started
+    # in the same second as nextcloud-cron (*/5); the two together delayed the
+    # kubelet's housekeeping past 1 s at most full ten minutes (cvjm: 178 of
+    # 404 "Housekeeping took longer than expected" in a week fell on :x0).
+    minute: "2-59/10"
     user: root
     # heartbeat-mark (common_node_exporter): this notifier was silent for six
     # weeks once without anything noticing
-    job: "/usr/local/sbin/auditd-notify.sh && /usr/local/sbin/heartbeat-mark auditd_notify 1800"
+    job: "nice -n 10 ionice -c2 -n7 /usr/local/sbin/auditd-notify.sh && /usr/local/sbin/heartbeat-mark auditd_notify 1800"

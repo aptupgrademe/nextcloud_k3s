@@ -89,6 +89,33 @@
     insertafter: '^!/var/log/containers$'
   when: nextcloud_log_dir is defined
 
+# Before 2026-12-15 nextcloud.log lived in the data directory. The old files
+# stayed there orphaned, went into every backup, and nextcloud.log.1 on one
+# host held the Redis password in two session_start() lines (log check
+# 2026-12-17; the password was rotated the same day). Their content is in
+# Loki only for the last 14 days; nothing reads them any more.
+- name: CIS | Remove the orphaned nextcloud.log files from the data directory
+  ansible.builtin.file:
+    path: "{{ nextcloud_data_dir }}/{{ item }}"
+    state: absent
+  loop: [nextcloud.log, nextcloud.log.1]
+  when:
+    - nextcloud_log_dir is defined
+    - nextcloud_data_dir is defined
+
+# dracut logs every file it puts into the initramfs at notice level (EL9 sets
+# sysloglvl=5): ~2,900 journal lines per kernel, 11,600 in one week with four
+# kernels (log check 2026-12-17). Warnings and errors still reach the journal.
+- name: CIS | dracut - journal only from warning up
+  ansible.builtin.copy:
+    dest: /etc/dracut.conf.d/90-quiet-syslog.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (common_cis_hardening) - do not edit by hand.
+      sysloglvl=4
+
 # /boot/efi is a FAT file system (SELinux type dosfs_t), and the policy does not
 # let aide_t read it: AIDE silently skipped the partition anyway. Excluding it
 # states that honestly. It does NOT silence the denials on its own: AIDE still

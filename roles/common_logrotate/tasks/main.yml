@@ -52,8 +52,31 @@
           create 0640 grafana grafana
           sharedscripts
           postrotate
-              systemctl kill -s HUP grafana-server.service 2>/dev/null || true
+              # --kill-whom=main (log check 2026-12-17): without it the HUP hit
+              # every process of the unit, and the datasource plugins died
+              # with "signal: hangup" each night.
+              systemctl kill --kill-whom=main -s HUP grafana-server.service 2>/dev/null || true
           endscript
+      }
+
+# monit writes /var/log/monit.log (monitrc "set log") and had no rule at all
+# (log check 2026-12-17: 637 KB since September). copytruncate: monit keeps
+# the file open and has no reopen signal.
+- name: logrotate | Deploy monit log rotation
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/monit
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      /var/log/monit.log {
+          weekly
+          rotate 8
+          compress
+          delaycompress
+          missingok
+          notifempty
+          copytruncate
       }
 
 - name: logrotate | Deploy Prometheus log rotation

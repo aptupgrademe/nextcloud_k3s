@@ -178,6 +178,20 @@
     group: grafana
   notify: restart grafana
 
+# Grafana rotated its own log at midnight (grafana.log.YYYY-MM-DD.001) and
+# logrotate (common_logrotate) rotated it again: two schemes side by side,
+# the .001 files mostly empty (log check 2026-12-17). logrotate stays.
+- name: Grafana | Leave log rotation to logrotate
+  community.general.ini_file:
+    path: /etc/grafana/grafana.ini
+    section: log.file
+    option: log_rotate
+    value: "false"
+    mode: "0640"
+    owner: root
+    group: grafana
+  notify: restart grafana
+
 # Grafana 13.3.0 (2026-11-02) logs "manifest watcher: source listed zero
 # manifests" at warn level every 25 s - about 140 lines an hour per host,
 # which alone tripped the "Fehler-Budget überschritten (Logs)" alert on all

@@ -60,3 +60,9 @@ fs.inotify.max_user_watches   = 524288
 # 5 % and throttling writers at 10 % keeps the flushes smaller and steadier.
 vm.dirty_background_ratio = 5
 vm.dirty_ratio            = 10
+
+# --- Redis ---
+# Redis forks for background saves/rewrites and warns on every start with
+# "Memory overcommit must be enabled" (log check 2026-12-17). The 1 so far
+# came only later from the kubelet, so Redis always started with 0.
+vm.overcommit_memory = 1

@@ -371,9 +371,11 @@ spec:
           # cpu 200m (was 50m): at 50m the exporter was CFS-throttled in up to
           # 69 % of its periods during a scrape - the "Container-CPU gedrosselt"
           # alert and its occasional i/o timeouts (2026-10-22). It idles at ~1m.
+          # 500m (2026-12-17): at 200m still throttled in 6 % of its periods on
+          # cvjm (3158 of 50889, 369 s in about three hours) - scrape bursts.
           limits:
             memory: "64Mi"
-            cpu: "200m"
+            cpu: "500m"
 
       # -------------------------------------------------------------------
       # Container 3: Nginx sidecar

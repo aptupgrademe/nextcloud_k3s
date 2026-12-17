@@ -27,7 +27,10 @@
     # heartbeat-mark only after a complete run. Max age 7200 s: the generic
     # heartbeat rule is the late backstop, alert-nextcloud-cron (30 min)
     # the specific one.
-    job: "/usr/local/sbin/nextcloud-cron && /usr/local/sbin/heartbeat-mark nextcloud_cron 7200"
+    # nice/ionice (2026-12-17): only the host side (kubectl exec); cron.php
+    # itself runs in the pod. Gives the kubelet the CPU first at the full
+    # five minutes (see common_auditd, notifier moved to minute 2).
+    job: "nice -n 10 ionice -c2 -n7 /usr/local/sbin/nextcloud-cron && /usr/local/sbin/heartbeat-mark nextcloud_cron 7200"
 
 # The former CronJob. Background propagation removes its Jobs and pods too.
 # The network policy nextcloud-cron-netpol stays: the one-off maintenance Jobs

@@ -163,6 +163,12 @@
     mode: "0644"
     content: |
       # Managed by Ansible (common_loki) - do not edit by hand.
+      # After/Wants loki (log check 2026-12-17): Alloy started before Loki
+      # and dropped its first batch after every boot ("connection refused").
+      [Unit]
+      After=loki.service
+      Wants=loki.service
+
       [Service]
       AmbientCapabilities=CAP_DAC_READ_SEARCH
       CapabilityBoundingSet=CAP_DAC_READ_SEARCH

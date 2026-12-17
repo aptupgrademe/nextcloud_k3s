@@ -35,6 +35,7 @@
     name:
       - clamav
       - "{{ clamav_freshclam_package }}"   # clamav-freshclam; EL9 asks for it by its old name clamav-update (os.yml)
+      - glibc-gconv-extra   # clamscan: "Failed to open iconv" 12x per scan without it (log check 2026-12-17)
     state: present
 
 

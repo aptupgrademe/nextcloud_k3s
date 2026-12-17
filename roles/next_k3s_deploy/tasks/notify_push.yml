@@ -72,13 +72,34 @@
       have=$(php -r 'include "config/config.php"; echo $CONFIG["redis"]["password"] ?? "";')
       [ -n "$want" ] || { echo "no password in redis.config.php"; exit 1; }
       if [ "$want" = "$have" ]; then echo unchanged; exit 0; fi
-      php occ config:system:set redis password --value="$want" >/dev/null
+      # Not "occ config:system:set": since 2026-12-01 the redis key comes from
+      # the read-only redis.config.php, and occ does not write a key that an
+      # additional config file defines into config.php - it reported success
+      # and changed nothing (found 2026-12-17 on the first rotation since).
+      # Written the way Nextcloud writes config.php itself (var_export, LOCK_EX,
+      # same file, so owner and mode stay).
+      php -r '
+        include "config/redis.config.php"; $want = $CONFIG["redis"]["password"]; unset($CONFIG);
+        include "config/config.php";
+        $CONFIG["redis"]["password"] = $want;
+        $out = "<?php\n\$CONFIG = " . var_export($CONFIG, true) . ";\n";
+        if (file_put_contents("config/config.php", $out, LOCK_EX) !== strlen($out)) { fwrite(STDERR, "write failed\n"); exit(1); }
+      '
+      have=$(php -r 'include "config/config.php"; echo $CONFIG["redis"]["password"] ?? "";')
+      [ "$want" = "$have" ] || { echo "config.php still differs"; exit 1; }
       echo updated
   register: np_redis_pw
   changed_when: "'updated' in np_redis_pw.stdout"
   when:
     - nextcloud_notify_push_enabled | bool
     - not ansible_check_mode
+
+# The daemon reads config.php only at start: a synced password needs a new pod.
+- name: notify_push | Restart the push daemon after a password sync
+  ansible.builtin.command: k3s kubectl rollout restart deployment/notify-push -n nextcloud
+  changed_when: true
+  failed_when: false   # first run: the Deployment does not exist yet (created below)
+  when: np_redis_pw is changed
 
 - name: notify_push | Apply the Deployment + Service
   kubernetes.core.k8s:

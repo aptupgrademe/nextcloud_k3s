@@ -140,7 +140,9 @@ spec:
               cpu: 10m
               memory: 32Mi
             limits:
-              cpu: 200m
+              # 500m (2026-12-17): at 200m throttled in 7.5 % of its periods on
+              # cvjm (738 of 9896) - each Prometheus scrape is a short burst.
+              cpu: 500m
               memory: 128Mi
           # timeoutSeconds 5 instead of the default 1 (found 2026-12-07): under
           # the load of an Ansible run or the nightly AIDE scan /livez and

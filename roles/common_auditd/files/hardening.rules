@@ -5,6 +5,12 @@
 # View log:    ausearch -k <key>  |  aureport --summary
 # =============================================================================
 
+# --- Noise filter (2026-12-17) ---
+# systemd loads a BPF program for every unit start with IP/device filters:
+# ~2,100 type=BPF records per log file on cvjm, never looked at, and every
+# ausearch run of auditd-notify parsed them five times.
+-a always,exclude -F msgtype=BPF
+
 # --- Identity and authentication files ---
 -w /etc/passwd          -p wa -k identity
 -w /etc/shadow          -p wa -k identity
