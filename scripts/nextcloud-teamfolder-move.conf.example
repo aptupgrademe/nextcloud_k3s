@@ -1,0 +1,22 @@
+# Config for nextcloud-teamfolder-move.sh (bash). Real configs name accounts:
+# keep them in docs/intern/, never in this repository.
+
+# Account whose home folders are moved, and an admin account that stays in
+# ADMIN_GROUP: the team folders are addressed through it, and it re-creates
+# the subfolder shares (it must have no own item named like a team folder).
+OWNER=alice
+ADMIN_USER=admin
+ADMIN_GROUP=admin
+
+# "source folder in OWNER's home|team folder name|group|member,member,..."
+# The group is created if missing; members are added only after the move.
+FOLDERS=(
+  "Youth leaders|Youth leaders|Youth leaders|bob,carol,dave"
+  "Board|Board|Board|bob,erin"
+)
+
+# Subfolder shares to re-create after the move, as ADMIN_USER:
+# "path below the team folder root|user|permissions (optional, 31 = all)"
+RESHARES=(
+  "Youth leaders/04 Camp|frank|31"
+)

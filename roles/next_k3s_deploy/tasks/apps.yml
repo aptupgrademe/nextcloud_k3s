@@ -87,6 +87,48 @@
   failed_when: false
   when: nextcloud_apps_manage | bool
 
+# Code mounted read-only (nextcloud_code_readonly): "occ app:enable" cannot
+# download an app that is not installed yet ('Cannot write into "apps"
+# directory'), and failed_when: false below hid that - groupfolders in
+# nextcloud_apps_enabled simply stayed missing (found 2026-12-18 on the
+# reinstalled test host). Install the missing ones in the one-off maintenance
+# Job with write access first, as for previewgenerator (next_config).
+- name: Apps | Read the installed apps (read-only code)
+  ansible.builtin.command: >-
+    k3s kubectl exec -n nextcloud {{ nc_pod.stdout }} -c nextcloud-fpm --
+    php occ app:list --output=json
+  register: nc_app_list_ro
+  changed_when: false
+  check_mode: false   # read-only query, also runs in --check
+  when:
+    - nextcloud_apps_manage | bool
+    - nextcloud_code_readonly | default(false) | bool
+    - nextcloud_apps_enabled | length > 0
+
+- name: Apps | Install missing required apps (Job with write access, read-only code)
+  ansible.builtin.shell: |
+    set -eo pipefail
+    k3s kubectl -n nextcloud delete job nextcloud-maintenance --ignore-not-found --wait=true >/dev/null
+    printf '%s\n' "$JOB" | k3s kubectl apply -f - >/dev/null
+    k3s kubectl -n nextcloud wait --for=condition=complete job/nextcloud-maintenance --timeout=600s >/dev/null \
+      || { k3s kubectl -n nextcloud logs job/nextcloud-maintenance; exit 1; }
+    k3s kubectl -n nextcloud logs job/nextcloud-maintenance
+  args:
+    executable: /bin/bash
+  environment:
+    JOB: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/roles/next_k3s_deploy/templates/nextcloud-maintenance-job.yml.j2') }}"
+  vars:
+    nc_maintenance_args: "app:install {{ item }}"
+    _installed: >-
+      {{ ((nc_app_list_ro.stdout | default('{}', true) | from_json).enabled | default({}) | list)
+         + ((nc_app_list_ro.stdout | default('{}', true) | from_json).disabled | default({}) | list) }}
+  loop: "{{ nextcloud_apps_enabled | difference(_installed) }}"
+  changed_when: true
+  when:
+    - nextcloud_apps_manage | bool
+    - nextcloud_code_readonly | default(false) | bool
+    - nc_app_list_ro is not skipped
+
 - name: Apps | Ensure required apps are enabled (only if compatible with this major)
   ansible.builtin.command: >-
     k3s kubectl exec -n nextcloud {{ nc_pod.stdout }} -c nextcloud-fpm --
