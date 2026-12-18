@@ -12,6 +12,7 @@ heartbeat_units:
   - {unit: ssh-login-alert.service,           task: ssh_login_alert,   max_age: 900, sandboxed: true}
   - {unit: fail2ban-ingress-logwatch.service, task: f2b_logwatch,      max_age: 900, sandboxed: true}
   - {unit: ssh-geo-update.service,            task: ssh_geo_update,    max_age: 691200}
+  - {unit: spamhaus-drop-update.service,      task: spamhaus_drop,     max_age: 129600}
   - {unit: dnf-automatic-install.service,     task: dnf_automatic,     max_age: 108000}
 
 # Jobs that call heartbeat-mark themselves (crontab line or script of the role
@@ -34,9 +35,12 @@ heartbeat_self_reporting:
 # The SSH country filter is optional (fw_ssh_geo_countries). Without it there is no
 # ssh-geo-update job, so its heartbeat must not be seeded either - otherwise the
 # "job overdue" alert fires after max_age (found 2026-11-22 on the test host).
+# The same for the optional Spamhaus DROP list (fw_spamhaus_drop_enabled).
 heartbeat_units_active: >-
-  {{ heartbeat_units if (fw_ssh_geo_countries | default([]) | length > 0)
-     else (heartbeat_units | rejectattr('task', 'equalto', 'ssh_geo_update') | list) }}
+  {{ heartbeat_units
+     | rejectattr('task', 'in', ([] if (fw_ssh_geo_countries | default([]) | length > 0) else ['ssh_geo_update'])
+                              + ([] if (fw_spamhaus_drop_enabled | default(false) | bool) else ['spamhaus_drop']))
+     | list }}
 
 # The vendor repository job only exists where repositories are listed.
 heartbeat_self_reporting_active: >-

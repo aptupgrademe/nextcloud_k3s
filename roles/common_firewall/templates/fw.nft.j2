@@ -111,6 +111,28 @@ table inet filter {
     comment "SSH allowed from (IPv6)"
   }
 {% endif %}
+{% if fw_spamhaus_drop_enabled | bool %}
+
+  # ---------------------------------------------------------------------------
+  # Spamhaus DROP: hijacked / criminal netblocks, dropped in both directions.
+  # Filled by the include at the end of this file (/etc/nftables/spamhaus-drop.nft,
+  # built and refreshed daily by spamhaus-drop-update) in the same transaction.
+  # Check an address: nft get element inet filter spamhaus_drop4 { 1.2.3.4 }
+  # ---------------------------------------------------------------------------
+  set spamhaus_drop4 {
+    type ipv4_addr
+    flags interval
+    auto-merge
+    comment "Spamhaus DROP (IPv4)"
+  }
+
+  set spamhaus_drop6 {
+    type ipv6_addr
+    flags interval
+    auto-merge
+    comment "Spamhaus DROP (IPv6)"
+  }
+{% endif %}
 
   # ===========================================================================
   # INPUT
@@ -143,6 +165,11 @@ table inet filter {
     ip  saddr @f2b_{{ short }}4 drop
     ip6 saddr @f2b_{{ short }}6 drop
 {% endfor %}
+{% if fw_spamhaus_drop_enabled | bool %}
+    # Spamhaus DROP - every packet, also replies (output drops our side too).
+    ip  saddr @spamhaus_drop4 counter drop
+    ip6 saddr @spamhaus_drop6 counter drop
+{% endif %}
     # scanbanN only for connections the other side opened ("ct direction
     # original"): its entries come from SYNs, and SYNs can be spoofed. Found
     # 2026-12-01 (review): spoofing the resolver's or mail relay's address
@@ -357,6 +384,13 @@ table inet filter {
     ip  saddr @f2b_{{ short }}4 drop
     ip6 saddr @f2b_{{ short }}6 drop
 {% endfor %}
+{% if fw_spamhaus_drop_enabled | bool %}
+    # Spamhaus DROP: pods neither reach these networks nor get answers from them.
+    ip  daddr @spamhaus_drop4 counter drop
+    ip6 daddr @spamhaus_drop6 counter drop
+    ip  saddr @spamhaus_drop4 counter drop
+    ip6 saddr @spamhaus_drop6 counter drop
+{% endif %}
     ip  saddr @scanban4 ct direction original drop
     ip6 saddr @scanban6 ct direction original drop
 
@@ -405,6 +439,13 @@ table inet filter {
 
 {% endif %}
     oif lo accept
+{% if fw_spamhaus_drop_enabled | bool %}
+    # Spamhaus DROP: no connection from this host to these networks (malware
+    # callbacks, a compromised app). Before the established accept, so an open
+    # connection dies when its network is added to the list.
+    ip  daddr @spamhaus_drop4 counter drop
+    ip6 daddr @spamhaus_drop6 counter drop
+{% endif %}
     ct state established,related accept
     ct state invalid drop
 
@@ -481,4 +522,9 @@ table inet filter {
 
 # SSH country allowlist: flush + refill of ssh_geo4/ssh_geo6 (ssh-geo-update).
 include "/etc/nftables/ssh-geo.nft"
+{% endif %}
+{% if fw_spamhaus_drop_enabled | bool %}
+
+# Spamhaus DROP: flush + refill of spamhaus_drop4/spamhaus_drop6 (spamhaus-drop-update).
+include "/etc/nftables/spamhaus-drop.nft"
 {% endif %}

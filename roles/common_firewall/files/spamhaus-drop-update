@@ -1,0 +1,182 @@
+#!/usr/bin/python3
+# Managed by Ansible (role common_firewall) - do not edit on the host.
+#
+# spamhaus-drop-update - build the Spamhaus DROP blocklist for nftables.
+#
+# Spamhaus DROP ("Don't Route Or Peer") lists netblocks that are hijacked or
+# run entirely by criminals (EDROP was merged into it in 2024). No legitimate
+# traffic comes from them, so the firewall drops them in both directions.
+# Free for this use (https://www.spamhaus.org/drop/terms/); the lists change
+# slowly and must not be fetched more than once an hour - we fetch daily.
+#
+# Downloads drop_v4.json and drop_v6.json (one JSON object per line, the last
+# line is metadata with timestamp and record count) and writes
+# /etc/nftables/spamhaus-drop.nft:
+#
+#   flush set inet filter spamhaus_drop4 / spamhaus_drop6, then add the elements.
+#
+# /etc/sysconfig/nftables.conf includes that file, so every firewall reload
+# (and every boot) refills the sets in the same atomic transaction that
+# recreates the table. Without --no-apply the file is also loaded live (only
+# the two sets change).
+#
+# Fail-safe: on any error (download, parse, stale data, a list that suddenly
+# shrinks, an implausible entry) the existing file stays in place and nothing
+# is applied. Implausible: a prefix shorter than /10 (IPv4) or /19 (IPv6), a
+# private/reserved range, or a block that contains one of the addresses in
+# /etc/spamhaus-drop.conf ("protect": the server's own addresses and the
+# admin's networks) - a list like that would block legitimate traffic, so it
+# is refused as a whole.
+
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+CONF = "/etc/spamhaus-drop.conf"
+OUT = "/etc/nftables/spamhaus-drop.nft"
+SRC = "https://www.spamhaus.org/drop/drop_{}.json"
+MAX_AGE_DAYS = 7     # Spamhaus updates several times a day
+MIN_SHARE = 0.5      # a new list must keep at least half of the previous blocks
+MIN_PREFIX = {4: 10, 6: 19}
+
+
+def die(msg):
+    print(f"spamhaus-drop-update: ERROR: {msg} - keeping the current list", file=sys.stderr)
+    sys.exit(1)
+
+
+def previous_count():
+    try:
+        with open(OUT) as f:
+            for line in f:
+                if line.startswith("# blocks:"):
+                    return int(line.split()[2])
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def fetch(family):
+    url = SRC.format(f"v{family}")
+    req = urllib.request.Request(url, headers={"User-Agent": "spamhaus-drop-update (nftables)"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            lines = r.read().decode("utf-8", "replace").splitlines()
+    except Exception as e:  # noqa: BLE001 - any download problem is fatal here
+        die(f"download of {url} failed: {e}")
+    nets, meta = [], None
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            die(f"unparsable line in {url}: {line[:80]!r}")
+        if obj.get("type") == "metadata":
+            meta = obj
+        elif "cidr" in obj:
+            try:
+                nets.append(ipaddress.ip_network(obj["cidr"], strict=True))
+            except ValueError:
+                die(f"invalid CIDR in {url}: {obj['cidr']!r}")
+    if not meta:
+        die(f"no metadata line in {url}")
+    if meta.get("records") != len(nets):
+        die(f"{url}: {len(nets)} entries, metadata says {meta.get('records')} (truncated download?)")
+    age = (time.time() - float(meta.get("timestamp", 0))) / 86400
+    if age > MAX_AGE_DAYS:
+        die(f"{url} is {age:.0f} days old")
+    for n in nets:
+        if n.version != family:
+            die(f"{url}: IPv{n.version} entry {n} in the IPv{family} list")
+        if n.prefixlen < MIN_PREFIX[family]:
+            die(f"{url}: implausibly large block {n}")
+        if n.is_private or n.is_reserved or n.is_loopback or n.is_multicast or n.is_link_local:
+            die(f"{url}: private/reserved range {n}")
+    return nets, meta
+
+
+def main():
+    no_apply = "--no-apply" in sys.argv[1:]
+    try:
+        with open(CONF) as f:
+            conf = json.load(f)
+    except (OSError, ValueError) as e:
+        die(f"cannot read {CONF}: {e}")
+    try:
+        protect = [ipaddress.ip_network(p, strict=False) for p in conf.get("protect", [])]
+    except ValueError as e:
+        die(f"invalid entry in {CONF}: {e}")
+
+    v4, meta4 = fetch(4)
+    v6, meta6 = fetch(6)
+    for n in v4 + v6:
+        for p in protect:
+            if p.version == n.version and (p.subnet_of(n) or n.subnet_of(p)):
+                die(f"block {n} overlaps the protected network {p}")
+    v4 = list(ipaddress.collapse_addresses(v4))
+    v6 = list(ipaddress.collapse_addresses(v6))
+
+    blocks = len(v4) + len(v6)
+    if not v4:
+        die("the IPv4 list is empty")
+    old = previous_count()
+    if old and blocks < old * MIN_SHARE:
+        die(f"list shrank from {old} to {blocks} blocks (more than {100 - MIN_SHARE * 100:.0f} %)")
+
+    def chunks(nets):
+        items = [str(n) for n in nets]
+        return ",\n  ".join(", ".join(items[i:i + 6]) for i in range(0, len(items), 6))
+
+    stamp = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(meta4["timestamp"])))
+    text = [
+        f"# Generated by /usr/local/sbin/spamhaus-drop-update on {time.strftime('%Y-%m-%d %H:%M %Z')}",
+        f"# Source: {SRC.format('v4|v6')} (IPv4 list as of {stamp}), {meta4.get('copyright', '')}",
+        f"# blocks: {blocks} ({len(v4)} IPv4, {len(v6)} IPv6)",
+        "# Included by /etc/sysconfig/nftables.conf - do not edit.",
+        "flush set inet filter spamhaus_drop4",
+        "flush set inet filter spamhaus_drop6",
+        "add element inet filter spamhaus_drop4 {\n  " + chunks(v4) + "\n}",
+    ]
+    if v6:
+        text.append("add element inet filter spamhaus_drop6 {\n  " + chunks(v6) + "\n}")
+
+    fd, tmp = tempfile.mkstemp(prefix=".spamhaus-drop.", dir=os.path.dirname(OUT))
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("\n".join(text) + "\n")
+        os.chmod(tmp, 0o644)
+        live = not no_apply and subprocess.run(
+            ["nft", "list", "set", "inet", "filter", "spamhaus_drop4"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        if live:
+            chk = subprocess.run(["nft", "-c", "-f", tmp], capture_output=True, text=True)
+            if chk.returncode != 0:
+                die(f"nft rejected the new list: {chk.stderr.strip()}")
+        os.replace(tmp, OUT)
+        tmp = None
+        try:  # keep the etc_t label the nftables unit needs to read the file at boot
+            subprocess.run(["restorecon", OUT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except FileNotFoundError:
+            pass
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+
+    if live:
+        res = subprocess.run(["nft", "-f", OUT], capture_output=True, text=True)
+        if res.returncode != 0:
+            die(f"loading the new list failed: {res.stderr.strip()}")
+
+    state = "applied live" if live else "written (applied with the next firewall reload)"
+    print(f"spamhaus-drop-update: {len(v4)} IPv4 + {len(v6)} IPv6 blocks {state} (was {old or 'none'})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

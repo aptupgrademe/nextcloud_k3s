@@ -150,14 +150,19 @@
   check_mode: false   # renders only, also runs in --check
   when: ingress_rbac_restricted | bool
 
-# The namespace must exist before the RBAC objects in it - on a fresh host
-# Helm creates it only in the next task (create_namespace).
-- name: ingress-nginx | Namespace for the restricted RBAC
+# The namespaces must exist before the RBAC objects in them - on a fresh host
+# Helm creates ingress-nginx only in the next task (create_namespace), and
+# the watched namespaces (nextcloud) only come with next_k3s_deploy, which
+# runs later. Without them the first run on a fresh host failed here with
+# 'namespaces "nextcloud" not found' (found 2026-12-18, test host reinstall).
+# next_k3s_deploy adds its labels to the existing namespace later.
+- name: ingress-nginx | Namespaces for the restricted RBAC
   kubernetes.core.k8s:
     kubeconfig: "{{ k3s_kubeconfig }}"
     state: present
     kind: Namespace
-    name: ingress-nginx
+    name: "{{ item }}"
+  loop: "{{ ['ingress-nginx'] + ingress_watch_namespaces }}"
   when: ingress_rbac_restricted | bool
 
 - name: ingress-nginx | Apply the restricted RBAC (no cluster-wide Secret access)

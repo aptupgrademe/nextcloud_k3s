@@ -15,9 +15,11 @@ aide_report_keep_days: 30
 # Paths (Python regex) that never go into the "unexplained" mail:
 #   /var/log/  log rotation (AIDE's LOG rule; the journal is the real log)
 #   ssh-geo.nft  the SSH country list, rebuilt weekly (common_firewall)
+#   spamhaus-drop.nft  the Spamhaus DROP list, rebuilt daily (common_firewall)
 aide_update_report_ignore:
   - '^/var/log/'
   - '^/etc/nftables/ssh-geo\.nft$'
+  - '^/etc/nftables/spamhaus-drop\.nft$'
 # Paths no package owns that a dnf run writes itself (kernel install, rpm
 # database, SELinux policy rebuild, dynamic linker cache): explained only if
 # dnf ran since the previous baseline. Measured list = the first week on the
@@ -40,7 +42,8 @@ aide_update_dnf_side_effects:
 # with PERMS only or not at all (review I1, see the task). NORMAL = hash,
 # size, times, inode and permissions; CONTENT = hash and file type only,
 # where K3s rewrites the same content at every start. The SSH country list is
-# rebuilt weekly by ssh-geo-update and keeps PERMS. A path that does not
+# rebuilt weekly by ssh-geo-update and keeps PERMS, like the Spamhaus DROP
+# list (daily). A path that does not
 # exist on a host is simply not matched.
 aide_content_rules:
   - '/etc/ssh NORMAL'
@@ -59,6 +62,7 @@ aide_content_rules:
   - '/etc/alloy NORMAL'
   - '/etc/nftables NORMAL'
   - '/etc/nftables/ssh-geo\.nft$ PERMS'
+  - '/etc/nftables/spamhaus-drop\.nft$ PERMS'
   - '/etc/environment$ NORMAL'
   - '/etc/nsswitch.conf$ NORMAL'
   - '/etc/ld.so.preload$ NORMAL'

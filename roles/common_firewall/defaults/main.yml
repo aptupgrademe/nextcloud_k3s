@@ -19,6 +19,19 @@
 fw_ssh_geo_countries: []
 fw_ssh_geo_extra: []
 
+# Spamhaus DROP blocklist (off by default, since 2026-12-18). Netblocks that
+# are hijacked or run by criminals (~1,700 entries) are dropped in both
+# directions: input, output and forwarded pod traffic. Built on the host by
+# /usr/local/sbin/spamhaus-drop-update, refreshed daily (02:40-03:00, before
+# the 03:30 reboot window and the 04:00 AIDE refresh). The script refuses a
+# list that touches a protected network: the server's own addresses and
+# fw_ssh_geo_extra always, plus fw_spamhaus_drop_protect.
+#   Check an address:  nft get element inet filter spamhaus_drop4 { 1.2.3.4 }
+#   Hits so far:       nft list chain inet filter input | grep spamhaus
+#   Emergency off:     fw_spamhaus_drop_enabled: false + playbook run
+fw_spamhaus_drop_enabled: false
+fw_spamhaus_drop_protect: []
+
 # Loopback guard (since 2026-12-01, security review H3). Loki, Prometheus and
 # Alloy listen on 127.0.0.1 without any login. Every local process could
 # reach them - also the internet-facing ingress

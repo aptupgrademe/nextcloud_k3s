@@ -34,14 +34,28 @@ SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
 
 
 def running_images():
-    jp = ('{range .items[*]}{range .status.containerStatuses[*]}{.image}{"\\n"}{end}'
-          '{range .status.initContainerStatuses[*]}{.image}{"\\n"}{end}{end}')
     # Running pods only: finished Job pods (helm-install, CronJob runs) do
     # not run anything - their images showed up as findings before.
     out = subprocess.run(["/usr/local/bin/k3s", "kubectl", "get", "pods", "-A",
-                          "--field-selector=status.phase=Running", "-o", f"jsonpath={jp}"],
+                          "--field-selector=status.phase=Running", "-o", "json"],
                          check=True, capture_output=True, text=True).stdout
-    return sorted({line.strip() for line in out.splitlines() if line.strip()})
+    images = set()
+    for pod in json.loads(out).get("items", []):
+        spec = {c["name"]: c.get("image", "")
+                for key in ("containers", "initContainers")
+                for c in pod.get("spec", {}).get(key) or []}
+        for key in ("containerStatuses", "initContainerStatuses"):
+            for st in pod.get("status", {}).get(key) or []:
+                img = st.get("image", "")
+                # A digest-pinned image (busybox:1.38.0@sha256:...) is stored
+                # without a tag, and the status then names only the image ID
+                # "sha256:...", which Trivy read as docker.io/library/sha256
+                # (found 2026-12-18 on a fresh host). Take the spec image then.
+                if img.startswith("sha256:") or not img:
+                    img = spec.get(st.get("name"), img)
+                if img and not img.startswith("sha256:"):
+                    images.add(img.strip())
+    return sorted(images)
 
 
 def mail(subject, head, items, findings, gone):

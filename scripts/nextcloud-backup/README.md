@@ -135,4 +135,3 @@ root), hence the `chown` to www-data (33). On a native install use
 - **Off-site copies unencrypted.** The dumps and `config.php` hold every
   secret of the instance. Copies that leave the house belong in an encrypted
   repository (restic or borg, key not on the NAS).
-

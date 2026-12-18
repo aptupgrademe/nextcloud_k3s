@@ -186,6 +186,118 @@
         daemon_reload: "{{ _geo_units.changed }}"
 
 
+# -----------------------------------------------------------------------------
+# Spamhaus DROP blocklist (fw_spamhaus_drop_enabled, off by default - see
+# defaults). Same pattern as the SSH country list above: the list must exist
+# before the ruleset template, which includes it and is validated with
+# "nft -c". Unlike the SSH list a missing list cannot lock anybody out, but a
+# failed first download still stops the play here, so the ruleset never
+# includes a file that is not there.
+# -----------------------------------------------------------------------------
+- name: Firewall | Spamhaus DROP blocklist
+  when: fw_spamhaus_drop_enabled | bool
+  block:
+    - name: Spamhaus DROP | Install the update script
+      ansible.builtin.copy:
+        src: spamhaus-drop-update
+        dest: /usr/local/sbin/spamhaus-drop-update
+        owner: root
+        group: root
+        mode: "0755"
+
+    # protect: the script refuses any list with a block that overlaps one of
+    # these - the server's own addresses and the admin's SSH networks.
+    - name: Spamhaus DROP | Write the protected networks
+      ansible.builtin.copy:
+        dest: /etc/spamhaus-drop.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: "{{ {'protect': ([server_ipv4 ~ '/32'] + ([server_ipv6 ~ '/128'] if server_ipv6 | default('') | length > 0 else [])
+                                  + fw_ssh_geo_extra + fw_spamhaus_drop_protect) | unique}
+                     | to_nice_json }}\n"
+      register: _drop_conf
+
+    - name: Spamhaus DROP | Is there a list already?
+      ansible.builtin.stat:
+        path: /etc/nftables/spamhaus-drop.nft
+      register: _drop_list
+
+    - name: Spamhaus DROP | Build the list (first run, or the protected networks changed)
+      ansible.builtin.command: /usr/local/sbin/spamhaus-drop-update --no-apply
+      when: _drop_conf.changed or not _drop_list.stat.exists
+      changed_when: true
+      notify: Reload nftables
+
+    - name: Spamhaus DROP | Daily refresh (service + timer)
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0644"
+        content: "{{ item.content }}"
+      loop:
+        - name: spamhaus-drop-update.service
+          content: |
+            # Managed by Ansible (role common_firewall)
+            [Unit]
+            Description=Refresh the Spamhaus DROP blocklist (nftables)
+            Wants=network-online.target
+            After=network-online.target nftables.service
+
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/sbin/spamhaus-drop-update
+            # Same light sandbox as ssh-geo-update: writes the nft include in
+            # /etc/nftables and loads it with nft.
+            ProtectHome=read-only
+            PrivateTmp=yes
+            ProtectControlGroups=yes
+        - name: spamhaus-drop-update.timer
+          content: |
+            # Managed by Ansible (role common_firewall)
+            # Daily 02:40-03:00: after the 00:00 AIDE check, before the 03:30
+            # reboot window and the 04:00 AIDE baseline refresh. Spamhaus asks
+            # for at most one download per hour.
+            [Unit]
+            Description=Daily refresh of the Spamhaus DROP blocklist
+
+            [Timer]
+            OnCalendar=*-*-* 02:40
+            RandomizedDelaySec=20m
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+      loop_control:
+        label: "{{ item.name }}"
+      register: _drop_units
+
+    - name: Spamhaus DROP | Enable the daily refresh
+      ansible.builtin.systemd:
+        name: spamhaus-drop-update.timer
+        enabled: true
+        state: started
+        daemon_reload: "{{ _drop_units.changed }}"
+
+# Switched off again: stop the daily refresh (the ruleset template no longer
+# has the sets or the include; the script and its files stay, harmless).
+- name: Spamhaus DROP | Timer present while the blocklist is off?
+  ansible.builtin.stat:
+    path: /etc/systemd/system/spamhaus-drop-update.timer
+  register: _drop_timer_off
+  when: not fw_spamhaus_drop_enabled | bool
+
+- name: Spamhaus DROP | Stop the daily refresh (blocklist switched off)
+  ansible.builtin.systemd:
+    name: spamhaus-drop-update.timer
+    enabled: false
+    state: stopped
+  when:
+    - not fw_spamhaus_drop_enabled | bool
+    - _drop_timer_off.stat.exists | default(false)
+
+
 # Loopback guard (defaults/main.yml, fw_lo_guard_*): the uids of the
 # monitoring service users, read on the host. getent is read-only, so it also
 # runs in --check.

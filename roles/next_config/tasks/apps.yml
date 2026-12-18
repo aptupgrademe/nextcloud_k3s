@@ -160,7 +160,34 @@
     --container nextcloud-fpm
     --
     runuser -u www-data -- php /var/www/html/occ app:install previewgenerator
-  when: "nc_app_list.stdout is not search('previewgenerator: ')"
+  when:
+    - "nc_app_list.stdout is not search('previewgenerator: ')"
+    - not (nextcloud_code_readonly | default(false) | bool)
+  changed_when: true
+
+# Code mounted read-only (nextcloud_code_readonly): nextcloud-fpm cannot write
+# apps/ ('Cannot write into "apps" directory'), so the install runs in the
+# one-off maintenance Job with write access, as the app update in
+# nextcloud-update.yml does. Reached when a run is repeated after the
+# instance was installed - e.g. a first run that stopped halfway: the next run
+# already mounts the code read-only (found 2026-12-18, test host reinstall).
+- name: Apps | Install preview_generator (Job with write access, read-only code)
+  ansible.builtin.shell: |
+    set -eo pipefail
+    k3s kubectl -n nextcloud delete job nextcloud-maintenance --ignore-not-found --wait=true >/dev/null
+    printf '%s\n' "$JOB" | k3s kubectl apply -f - >/dev/null
+    k3s kubectl -n nextcloud wait --for=condition=complete job/nextcloud-maintenance --timeout=600s >/dev/null \
+      || { k3s kubectl -n nextcloud logs job/nextcloud-maintenance; exit 1; }
+    k3s kubectl -n nextcloud logs job/nextcloud-maintenance
+  args:
+    executable: /bin/bash
+  environment:
+    JOB: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/roles/next_k3s_deploy/templates/nextcloud-maintenance-job.yml.j2') }}"
+  vars:
+    nc_maintenance_args: "app:install previewgenerator"
+  when:
+    - "nc_app_list.stdout is not search('previewgenerator: ')"
+    - nextcloud_code_readonly | default(false) | bool
   changed_when: true
 
 # "occ app:enable" on an enabled app prints "... already enabled" and

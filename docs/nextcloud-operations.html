@@ -1267,6 +1267,7 @@ systemctl restart redis   # AlmaLinux 10: valkey</code></pre>
   <tr><td>01:00</td><td>dnf-automatic (security updates)</td><td>never; the log is in the journal</td><td>–</td></tr>
   <tr><td>02:15</td><td><code>update-vendor-repos</code> (Grafana, k3s-selinux, MariaDB)</td><td>something was updated or the update failed</td><td>night report</td></tr>
   <tr><td>Sun 02:30</td><td><code>ssh-geo-update</code></td><td>never; if the run fails, Monit reports the failed unit</td><td>–</td></tr>
+  <tr><td>02:40</td><td><code>spamhaus-drop-update</code></td><td>never; if the run fails, Monit reports the failed unit (the old list stays)</td><td>–</td></tr>
   <tr><td>03:15</td><td>rkhunter</td><td>there are warnings</td><td>night report</td></tr>
   <tr><td>03:30</td><td>automatic reboot</td><td>never (<code>journalctl -t auto-reboot</code>)</td><td>–</td></tr>
   <tr><td>03:45</td><td><code>restart-updated-services</code></td><td>services were restarted or wait for the next reboot</td><td>night report</td></tr>
@@ -2871,6 +2872,10 @@ systemctl stop ssh-login-alert.timer ; systemctl start ssh-login-alert.timer</co
         in the template. Heavily distributed, slow scans stay below it by design.</td>
   </tr>
   <tr>
+    <td>Spamhaus DROP list (since 2026-12-18)</td>
+    <td>Every packet from or to a network on the Spamhaus DROP list (hijacked or criminal netblocks, about 1,600 IPv4 and 85 IPv6 blocks after merging) is dropped: in INPUT before the fail2ban and port-scan rules, in FORWARD in both directions (pods), in OUTPUT before <code>established</code>. Unlike fail2ban it also blocks networks that have not attacked us yet, and it stops replies and outgoing connections to them. <code>spamhaus-drop-update</code> (daily, 02:40 + up to 20 min) downloads the list, checks it (record count, age at most 7 days, no prefix shorter than /10 or /19, no private ranges, no overlap with our own addresses, <code>fw_ssh_geo_extra</code> or <code>fw_spamhaus_drop_protect</code>, not shrinking below half), tests it with <code>nft -c</code> and loads it live; on any error the old list stays. The list is in <code>/etc/nftables/spamhaus-drop.nft</code>, which the ruleset includes, so reloads and boots keep it. Heartbeat <code>spamhaus_drop</code> (alert after 36 h). Switch: <code>fw_spamhaus_drop_enabled</code> (on for all Nextcloud hosts); emergency off = <code>false</code> and run the role, details in <code>roles/common_firewall/readme.md</code>.</td>
+  </tr>
+  <tr>
     <td>Malformed packet drop</td>
     <td>XMAS packets (all TCP flags set) and NULL packets (no TCP flags) are dropped
         immediately — typical port scanner fingerprinting techniques</td>
@@ -2919,6 +2924,8 @@ nft list sets inet filter | grep "set f2b_"   # fail2ban: one set pair per jail
 nft list set inet filter f2b_sshd4      # e.g. the SSH jail
 nft list set inet filter banned4       # manual bans only (24 h)
 nft list set inet filter scanban4      # port-scan bans (1 h)
+nft get element inet filter spamhaus_drop4 { 192.0.2.1 }   # on the Spamhaus DROP list?
+nft list chain inet filter input | grep spamhaus   # packet counters
 
 # Lift a port-scan ban (e.g. after testing from your own IP)
 nft delete element inet filter scanban4 { 192.0.2.1 }
