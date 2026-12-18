@@ -229,6 +229,20 @@ nextcloud_fpm_cpu_limit:   "1500m"
 # during preview bursts (one browser loading a gallery), analysis 2026-12-04.
 # A limit is a ceiling, not a reservation: raising it only lets nginx borrow
 # idle cores during a burst. Hosts override it in host_vars.
+# 2026-12-18: production hosts 4000m, test 2000m. A fresh browser (no cache)
+# loads ~400 JS files (~37 MB); gzip on the fly costs 0.9-2 CPU-s per burst,
+# and at 2 cores the sidecar was throttled in ~40 % of periods during it.
+# Measured on test: limit 500m -> burst 0.65 s, 2000m -> 0.21 s, 4000m ->
+# 0.20 s with no throttling. Only uncached loads benefit (assets are cached
+# 6 months, immutable): first visit after an update and the e2e check.
+# The same analysis found NO host-specific "handbrake" on the larger
+# instance: a 5x difference measured one morning was a single outlier, over
+# 33 hourly e2e runs it was even faster than the smaller one.
+# gzip_comp_level (templates/nginx-cm.yml.j2) stays at 4: measured the same day
+# on dist/core-common.js (6.2 MB), level 1 50 ms / 1.55 MB, 2 53 ms / 1.48 MB,
+# 4 66 ms / 1.35 MB - level 1 saves only ~25 % CPU for a 15 % larger download.
+# (Not noted in the template itself: a comment there changes the rendered
+# ConfigMap and restarts the pod.)
 nextcloud_nginx_cpu_limit: "500m"
 #
 # Collabora container. Concurrent-document capacity is bounded mainly by memory

@@ -9,6 +9,10 @@
 
 # InnoDB buffer pool – set to ~25% of total RAM.
 # On a 4 GB server: 1024M, on 2 GB: 512M, on 1 GB: 256M.
+# Checked 2026-12-18: the production databases are 0.4 GB and 0.07 GB against
+# buffer pools of 2.15 GB and 0.54 GB - the whole database sits in RAM, so a
+# mysqltuner pass was judged not worth it. Revisit when a database grows past
+# about half of its buffer pool.
 mariadb_innodb_buffer_pool_size: "256M"
 
 # Grants of the mysqld_exporter user. SELECT on *.* let it read every table

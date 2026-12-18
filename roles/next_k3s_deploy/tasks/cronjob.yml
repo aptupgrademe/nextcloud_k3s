@@ -22,7 +22,12 @@
 - name: Cron | Schedule cron.php every 5 minutes (root crontab)
   ansible.builtin.cron:
     name: "nextcloud cron.php"
-    minute: "*/5"
+    # Minute 1, 6, 11 ... (2026-12-18), not */5: at :x0 it started together
+    # with sysstat-collect (OnCalendar *:00/10), and the kubelet's
+    # "Housekeeping took longer than expected" stayed at 60-72 a day, 75 % in
+    # the first 10 s of a minute, 55 % on :x0 - also after the auditd
+    # notifier moved to minute 2.
+    minute: "1-59/5"
     user: root
     # heartbeat-mark only after a complete run. Max age 7200 s: the generic
     # heartbeat rule is the late backstop, alert-nextcloud-cron (30 min)

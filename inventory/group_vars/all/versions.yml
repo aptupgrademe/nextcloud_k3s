@@ -222,6 +222,12 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #     MariaDB:   hub.docker.com/_/mariadb/tags
 #     nginx:     hub.docker.com/_/nginx/tags      (filter: *-alpine)
 #     Redis:     hub.docker.com/_/redis/tags      (filter: *-alpine)
+#   Signatures (checked 2026-12-18): collabora/code publishes cosign-style
+#   sha256-*.sig/.att tags, but documents no key or signer identity to verify
+#   against; the official library/nextcloud image has none at all. A cosign
+#   step before every rollout would therefore cover only Collabora, and only
+#   after its signer identity is established. Pinning every image by digest
+#   (tag@sha256:...) is the more useful next step if this comes up again.
 #     exporters: github.com/prometheus/mysqld_exporter/releases
 #   A changed tag here is rolled out by the deploy playbooks (rollout restart).
 #   A rebuilt image under the SAME tag is picked up by nextcloud-update.yml (role common_image_refresh).

@@ -194,6 +194,16 @@ and in the README. This file only points the way and lists the traps.
   looks green forever. Check the rule state, not the absence of mail.
 - Monit watches the services Prometheus/Grafana cannot alert about themselves
   (if Prometheus stops, every rule stays quietly green).
+- **Never compare hosts on one measurement window.** A "5x slower" instance on
+  2026-12-18 was one outlier hour; over 33 hourly e2e runs it was the faster one.
+  Compare medians over many runs before calling something a host problem.
+- **The sum of `request_time` over parallel requests is not waiting time**: one
+  second of congestion with 180 files in flight adds 180 s to the sum. Use the
+  wall clock of the page load (e2e steps) for user impact.
+- **Check the current settings before proposing a tuning.** Password policy
+  (min length 12, HIBP), preview size (2048) and preview pre-generation were
+  already in place when they were suggested again on 2026-12-18 - grep the
+  roles and read the live `occ config:list` first.
 
 ### AlmaLinux 10 (tested 2026-11-21, production stays on 9)
 - **Every 9/10 difference goes through `inventory/group_vars/all/os.yml`** (derived from the facts), never a
