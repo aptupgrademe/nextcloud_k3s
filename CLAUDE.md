@@ -200,6 +200,9 @@ and in the README. This file only points the way and lists the traps.
 - **The sum of `request_time` over parallel requests is not waiting time**: one
   second of congestion with 180 files in flight adds 180 s to the sum. Use the
   wall clock of the page load (e2e steps) for user impact.
+- **kubelet "Housekeeping took longer than expected" (1-4 s instead of 1 s) is cosmetic** here: it
+  appears on both instances (more on the larger one, peak during the nightly jobs), was not changed by
+  offsetting cron.php, and the e2e page loads show no user impact. Decided 2026-12-18 not to chase it further.
 - **Check the current settings before proposing a tuning.** Password policy
   (min length 12, HIBP), preview size (2048) and preview pre-generation were
   already in place when they were suggested again on 2026-12-18 - grep the
