@@ -92,6 +92,18 @@ The job writes a heartbeat (`task="spamhaus_drop"`, alert after 36 h).
     nft get element inet filter spamhaus_drop4 { 192.0.2.1 }   # listed?
     nft list chain inet filter input | grep spamhaus           # counters
 
+Measuring what it catches (since 2026-12-18): the input rules come before the
+fail2ban sets and use named counters, which `spamhaus-drop-metrics` (every
+5 minutes) exports for node_exporter as
+`spamhaus_drop_packets_total{direction="in_open|in_closed|forward|out"}` and
+`spamhaus_drop_prefixes{family=...}`. `in_open` counts packets to 80/443/10022
+(those would have reached nginx or sshd), `in_closed` packets the policy drop
+would have stopped anyway. The counters restart at 0 after every reload and
+boot - query with `increase()`. A rate-limited log line (10 a minute, level
+info) names the sources: in Loki `{transport="kernel"} |= "spamhaus-drop: "`.
+
+    sum by (direction) (increase(spamhaus_drop_packets_total[7d]))
+
 Emergency off: `fw_spamhaus_drop_enabled: false` and run the role (removes
 the sets, rules and timer); a single wrongly listed network goes into
 `fw_spamhaus_drop_protect`, after which the update refuses a list containing it.

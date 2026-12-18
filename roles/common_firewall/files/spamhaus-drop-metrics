@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+# Managed by Ansible (role common_firewall).
+# Exports the Spamhaus DROP counters and set sizes for node_exporter's
+# textfile collector (every 5 minutes, spamhaus-drop-metrics.timer). The nft
+# counters start at 0 after every ruleset reload and boot; Prometheus'
+# increase()/rate() handle such resets. Since 2026-12-18 (7-day measurement).
+import json
+import os
+import subprocess
+import sys
+
+DIR = "/var/lib/node_exporter/textfile"
+PROM = os.path.join(DIR, "spamhaus_drop.prom")
+
+
+def nft_json(*args):
+    out = subprocess.run(["/usr/sbin/nft", "-j", *args], check=True,
+                         capture_output=True, text=True).stdout
+    return json.loads(out).get("nftables", [])
+
+
+def main():
+    if not os.path.isdir(DIR):  # node_exporter role not applied yet
+        return 0
+    lines = ["# HELP spamhaus_drop_packets_total Packets dropped by the Spamhaus DROP rules (reset on reload/boot)",
+             "# TYPE spamhaus_drop_packets_total counter",
+             "# HELP spamhaus_drop_bytes_total Bytes dropped by the Spamhaus DROP rules (reset on reload/boot)",
+             "# TYPE spamhaus_drop_bytes_total counter"]
+    found = 0
+    for item in nft_json("list", "counters", "table", "inet", "filter"):
+        c = item.get("counter")
+        if not c or not c.get("name", "").startswith("spamhaus_"):
+            continue
+        d = c["name"][len("spamhaus_"):]
+        lines.append(f'spamhaus_drop_packets_total{{direction="{d}"}} {c.get("packets", 0)}')
+        lines.append(f'spamhaus_drop_bytes_total{{direction="{d}"}} {c.get("bytes", 0)}')
+        found += 1
+    if not found:
+        return 0
+    lines += ["# HELP spamhaus_drop_prefixes Elements in the Spamhaus DROP set (after the kernel merged adjacent blocks)",
+              "# TYPE spamhaus_drop_prefixes gauge"]
+    for fam in ("4", "6"):
+        n = 0
+        for item in nft_json("list", "set", "inet", "filter", f"spamhaus_drop{fam}"):
+            if "set" in item:
+                n = len(item["set"].get("elem", []))
+        lines.append(f'spamhaus_drop_prefixes{{family="ipv{fam}"}} {n}')
+    # write + rename: node_exporter never reads a half-written file
+    with open(PROM + ".tmp", "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    os.replace(PROM + ".tmp", PROM)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

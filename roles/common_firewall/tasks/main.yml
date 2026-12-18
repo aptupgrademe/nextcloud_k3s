@@ -207,6 +207,14 @@
 
     # protect: the script refuses any list with a block that overlaps one of
     # these - the server's own addresses and the admin's SSH networks.
+    - name: Spamhaus DROP | Install the metrics script
+      ansible.builtin.copy:
+        src: spamhaus-drop-metrics
+        dest: /usr/local/sbin/spamhaus-drop-metrics
+        owner: root
+        group: root
+        mode: "0755"
+
     - name: Spamhaus DROP | Write the protected networks
       ansible.builtin.copy:
         dest: /etc/spamhaus-drop.conf
@@ -269,16 +277,47 @@
 
             [Install]
             WantedBy=timers.target
+        # Counters for Prometheus (spamhaus_drop_packets_total), since 2026-12-18.
+        - name: spamhaus-drop-metrics.service
+          content: |
+            # Managed by Ansible (role common_firewall)
+            [Unit]
+            Description=Export the Spamhaus DROP counters for node_exporter
+            After=nftables.service
+
+            [Service]
+            Type=oneshot
+            ExecStart=/usr/local/sbin/spamhaus-drop-metrics
+            # Every 5 minutes: keep systemd's start/finish lines out of the journal.
+            LogLevelMax=notice
+            ProtectHome=read-only
+            PrivateTmp=yes
+            ProtectControlGroups=yes
+        - name: spamhaus-drop-metrics.timer
+          content: |
+            # Managed by Ansible (role common_firewall)
+            [Unit]
+            Description=Export the Spamhaus DROP counters every 5 minutes
+
+            [Timer]
+            OnBootSec=2min
+            OnUnitActiveSec=5min
+
+            [Install]
+            WantedBy=timers.target
       loop_control:
         label: "{{ item.name }}"
       register: _drop_units
 
-    - name: Spamhaus DROP | Enable the daily refresh
+    - name: Spamhaus DROP | Enable the daily refresh and the metrics export
       ansible.builtin.systemd:
-        name: spamhaus-drop-update.timer
+        name: "{{ item }}"
         enabled: true
         state: started
         daemon_reload: "{{ _drop_units.changed }}"
+      loop:
+        - spamhaus-drop-update.timer
+        - spamhaus-drop-metrics.timer
 
 # Switched off again: stop the daily refresh (the ruleset template no longer
 # has the sets or the include; the script and its files stay, harmless).
@@ -288,14 +327,24 @@
   register: _drop_timer_off
   when: not fw_spamhaus_drop_enabled | bool
 
-- name: Spamhaus DROP | Stop the daily refresh (blocklist switched off)
+- name: Spamhaus DROP | Stop the daily refresh and the metrics export (blocklist switched off)
   ansible.builtin.systemd:
-    name: spamhaus-drop-update.timer
+    name: "{{ item }}"
     enabled: false
     state: stopped
+  loop:
+    - spamhaus-drop-update.timer
+    - spamhaus-drop-metrics.timer
+  failed_when: false
   when:
     - not fw_spamhaus_drop_enabled | bool
     - _drop_timer_off.stat.exists | default(false)
+
+- name: Spamhaus DROP | Remove the exported counters (blocklist switched off)
+  ansible.builtin.file:
+    path: /var/lib/node_exporter/textfile/spamhaus_drop.prom
+    state: absent
+  when: not fw_spamhaus_drop_enabled | bool
 
 
 # Loopback guard (defaults/main.yml, fw_lo_guard_*): the uids of the

@@ -132,6 +132,24 @@ table inet filter {
     auto-merge
     comment "Spamhaus DROP (IPv6)"
   }
+
+  # Named counters (v4 + v6 together), exported every 5 minutes by
+  # spamhaus-drop-metrics as spamhaus_drop_packets_total{direction=...}.
+  # "in_open": to a port that is open anyway (80/443/10022) - the packets that
+  # would otherwise have reached nginx or sshd; "in_closed": would have hit the
+  # policy drop regardless. Since 2026-12-18 (7-day measurement).
+  counter spamhaus_in_open {
+    comment "Spamhaus DROP: inbound to an open port"
+  }
+  counter spamhaus_in_closed {
+    comment "Spamhaus DROP: inbound to a closed port"
+  }
+  counter spamhaus_forward {
+    comment "Spamhaus DROP: pod traffic"
+  }
+  counter spamhaus_out {
+    comment "Spamhaus DROP: outbound from this host"
+  }
 {% endif %}
 
   # ===========================================================================
@@ -159,17 +177,26 @@ table inet filter {
     # minutes. Here every packet of a banned source is dropped, open
     # connections included (they die at the next packet). Replies to our own
     # outgoing connections to a banned address are dropped too - intended.
+{% if fw_spamhaus_drop_enabled | bool %}
+    # Spamhaus DROP - every packet, also replies (output drops our side too).
+    # Before the fail2ban sets (2026-12-18), so the counters see every packet
+    # from a listed network, also from addresses fail2ban banned as well.
+    # The log line (rate-limited, level info) gives the source addresses in
+    # Loki: {transport="kernel"} |= "spamhaus-drop: " - not every packet once
+    # more than 10 a minute arrive.
+    ip  saddr @spamhaus_drop4 limit rate 10/minute burst 20 packets log prefix "spamhaus-drop: " level info
+    ip6 saddr @spamhaus_drop6 limit rate 10/minute burst 20 packets log prefix "spamhaus-drop: " level info
+    ip  saddr @spamhaus_drop4 tcp dport { 80, 443, 10022 } counter name "spamhaus_in_open" drop
+    ip6 saddr @spamhaus_drop6 tcp dport { 80, 443, 10022 } counter name "spamhaus_in_open" drop
+    ip  saddr @spamhaus_drop4 counter name "spamhaus_in_closed" drop
+    ip6 saddr @spamhaus_drop6 counter name "spamhaus_in_closed" drop
+{% endif %}
     ip  saddr @banned4 drop
     ip6 saddr @banned6 drop
 {% for short in fail2ban_nft_jails.values() | sort %}
     ip  saddr @f2b_{{ short }}4 drop
     ip6 saddr @f2b_{{ short }}6 drop
 {% endfor %}
-{% if fw_spamhaus_drop_enabled | bool %}
-    # Spamhaus DROP - every packet, also replies (output drops our side too).
-    ip  saddr @spamhaus_drop4 counter drop
-    ip6 saddr @spamhaus_drop6 counter drop
-{% endif %}
     # scanbanN only for connections the other side opened ("ct direction
     # original"): its entries come from SYNs, and SYNs can be spoofed. Found
     # 2026-12-01 (review): spoofing the resolver's or mail relay's address
@@ -386,10 +413,10 @@ table inet filter {
 {% endfor %}
 {% if fw_spamhaus_drop_enabled | bool %}
     # Spamhaus DROP: pods neither reach these networks nor get answers from them.
-    ip  daddr @spamhaus_drop4 counter drop
-    ip6 daddr @spamhaus_drop6 counter drop
-    ip  saddr @spamhaus_drop4 counter drop
-    ip6 saddr @spamhaus_drop6 counter drop
+    ip  daddr @spamhaus_drop4 counter name "spamhaus_forward" drop
+    ip6 daddr @spamhaus_drop6 counter name "spamhaus_forward" drop
+    ip  saddr @spamhaus_drop4 counter name "spamhaus_forward" drop
+    ip6 saddr @spamhaus_drop6 counter name "spamhaus_forward" drop
 {% endif %}
     ip  saddr @scanban4 ct direction original drop
     ip6 saddr @scanban6 ct direction original drop
@@ -443,8 +470,8 @@ table inet filter {
     # Spamhaus DROP: no connection from this host to these networks (malware
     # callbacks, a compromised app). Before the established accept, so an open
     # connection dies when its network is added to the list.
-    ip  daddr @spamhaus_drop4 counter drop
-    ip6 daddr @spamhaus_drop6 counter drop
+    ip  daddr @spamhaus_drop4 counter name "spamhaus_out" drop
+    ip6 daddr @spamhaus_drop6 counter name "spamhaus_out" drop
 {% endif %}
     ct state established,related accept
     ct state invalid drop
