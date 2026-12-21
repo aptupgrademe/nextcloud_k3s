@@ -418,7 +418,7 @@ at every playbook run. Before rolling a bump out: `scripts/check-drift.sh <playb
 ```yaml
 # Helm charts
 ingress_nginx_chart_version: "2.9.2"
-cert_manager_chart_version:  "1.21.3"
+cert_manager_chart_version:  "1.22.0"
 
 # Container images
 nextcloud_image_fpm:  "nextcloud:35.0.4-fpm"

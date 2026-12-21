@@ -27,7 +27,7 @@ helm_sha256:                 "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f
 helm_diff_version:           "3.15.16"        # github.com/databus23/helm-diff/releases + checksum below
 helm_diff_sha256:            "41396f43a9cbd78831d72cd28f30e828a2d8f158d0c9c1acacfe1bafbaeb703f"
 ingress_nginx_chart_version: "2.9.2"          # F5 nginx-ingress chart, helm.nginx.com/stable index.yaml
-cert_manager_chart_version:  "1.21.3"         # charts.jetstack.io index.yaml (listed there as v1.21.3)
+cert_manager_chart_version:  "1.22.0"         # charts.jetstack.io index.yaml (listed there as v1.22.0)
 kube_state_metrics_image:    "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0"  # github.com/kubernetes/kube-state-metrics/releases
 
 # --- Nextcloud containers -------------------------------------------------------
@@ -125,6 +125,9 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   2026-10-14 added at 3.15.15 (supports Helm v4.3).
 #
 # loki_version / alloy_version (rpm.grafana.com, common_loki)
+#   2026-12-21 alloy 1.23.0 is released on GitHub (2026-12-14) but not on rpm.grafana.com yet - do not
+#   raise the pin before "dnf repoquery alloy" lists it, common_loki would fail. Its breaking changes
+#   touch otelcol.*, prometheus.remote_write and pyroscope.enrich, none used in config.alloy.j2.
 #   2026-12-11 alloy 1.22.0 -> 1.22.1 (bug fixes, x/crypto security bump); update-vendor-repos takes it
 #   on the hosts anyway, the pin follows.
 #   2026-11-30 loki 3.7.10 -> 3.7.11 (bug fixes: compactor FD leak, query
@@ -205,6 +208,10 @@ nextcloud_mariadb_repo_version: "11.8"    # MariaDB Community repo series on the
 #   artifacthub.io/packages/helm/nginx-stable/nginx-ingress
 #
 # cert_manager_chart_version
+#   2026-12-21 1.21.3 -> 1.22.0. The 1.22 breaking changes do not apply here: the new ECDSA default
+#   (P-384) only counts without an explicit size, and our Ingress annotations pin ECDSA 256; the
+#   changed default key usage does not touch certificates of the Ingress shim; no literalSubject,
+#   name constraints, DNS-01 or Vault issuer in use. Existing certificates are not re-issued.
 #   2026-10-26 1.21.2 -> 1.21.3: Go 1.26.10 (CVE-2026-111943, crypto/x509 rejects
 #   chains through the compromised eMudhra intermediates), eMudhra root removed
 #   from the images, ACME ARI renewal-loop fix. "All users should upgrade."
