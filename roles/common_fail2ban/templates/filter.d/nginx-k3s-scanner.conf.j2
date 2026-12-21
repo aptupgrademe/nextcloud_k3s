@@ -10,5 +10,13 @@ failregex = ^\S+\s+stdout\s+F\s+<HOST>\s+-\s+-\s+\[.+?\]\s+"\S+\s+\S+\s+HTTP/\S+
 # Requests a foreign page triggered in a visitor's browser (Sec-Fetch-Site
 # "cross-site", last field of the ingress log) never count: otherwise any web
 # page or HTML mail could get its visitors banned (review N3, 2026-12-01).
+# The Login Flow v2 poll endpoint answers 404 ("not granted yet") on every
+# poll until the user confirms in the browser; the Nextcloud mobile and desktop
+# clients poll it about once a second, so a normal app login produced dozens of
+# 404s and got the client banned here within seconds (found 2026-12-21: a
+# customer's iPad, Nextcloud-iOS, ran into a timeout). These polls are a
+# legitimate handshake, not scanning, so they never count. Real scanners still
+# earn their ban on every other 404/403 path.
 ignoreregex = ^\S+\s+stdout\s+F\s+10\.42\.\d+\.\d+
               "cross-site"\s*$
+              ^\S+\s+stdout\s+F\s+\S+\s+-\s+-\s+\[.+?\]\s+"POST\s+/index\.php/login/v2/poll
