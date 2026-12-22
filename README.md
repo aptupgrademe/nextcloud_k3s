@@ -468,5 +468,6 @@ security, performance and troubleshooting.
 
 MIT License – see [LICENSE](LICENSE) for details.
 
-You are free to use, modify and distribute this code. Please retain the copyright
-notice and attribution to the original author.
+You are free to use, modify and distribute this code. Attribution is welcome but not required - MIT only asks that the short license notice travels with copies.
+
+Note: `roles/common_grafana/files/php-fpm.json` is adapted from grafana.com dashboard #25545; that upstream dashboard license applies to it.
