@@ -129,6 +129,13 @@ and in the README. This file only points the way and lists the traps.
   SSH). Test from outside only with `/status.php`, `/`, `/robots.txt`; check
   bait-path rules from the host itself (127.0.0.1 is in `ignoreip`) or look at
   the ingress log.
+- **Any test from outside can ban the home IP - plan for it.** Not only bait paths:
+  a whole-site crawl (~3650 requests, 6 parallel connections and ~20 deliberate 404s,
+  2026-12-22) banned the home address for 27 minutes, SSH 10022 included, so a pending
+  blog deploy sat still. Port and connect tests on filtered ports do the same. Rule:
+  crawl the local `public/` tree, not the live site; from outside fetch only valid paths,
+  sequentially and with a pause; and say beforehand that a test may ban, so the ban is a
+  decision and not a surprise. This applies to subagents too - brief them with it.
 - **Replace only our own table** (`table inet filter` / `delete table inet
   filter` / rebuild, one transaction). `flush ruleset` also deletes K3s's tables
   (kube-proxy, flannel, network policies) and breaks pod → service traffic for
