@@ -203,3 +203,117 @@
   register: enable_previewgenerator
   changed_when: "'already enabled' not in enable_previewgenerator.stdout"
   failed_when: false
+
+
+# --- external (support address on the login page) ----------------------------
+# Nextcloud offers no field for a support contact: theming's imprintUrl and
+# privacyUrl take http(s) only, and the slogan runs through sanitizeHTML(), so
+# it cannot carry a link. The footer does render the guest navigation of apps
+# next to those two links (ThemingDefaults::getShortFooter), and it validates
+# each URL with filter_var(..., FILTER_VALIDATE_URL), which accepts "mailto:"
+# (verified live 2026-12-22). The External sites app is the only app that can
+# register such an entry, with its type "guest" - hence this app for one link.
+# Empty nextcloud_support_mail = no app, no link.
+- name: Apps | Install external sites
+  ansible.builtin.command: >
+    k3s kubectl exec deployment/nextcloud
+    --namespace nextcloud
+    --container nextcloud-fpm
+    --
+    runuser -u www-data -- php /var/www/html/occ app:install external
+  when:
+    - nextcloud_support_mail | default('') | length > 0
+    - "nc_app_list.stdout is not search('external: ')"
+    - not (nextcloud_code_readonly | default(false) | bool)
+  changed_when: true
+
+- name: Apps | Install external sites (Job with write access, read-only code)
+  ansible.builtin.shell: |
+    set -eo pipefail
+    k3s kubectl -n nextcloud delete job nextcloud-maintenance --ignore-not-found --wait=true >/dev/null
+    printf '%s\n' "$JOB" | k3s kubectl apply -f - >/dev/null
+    k3s kubectl -n nextcloud wait --for=condition=complete job/nextcloud-maintenance --timeout=600s >/dev/null \
+      || { k3s kubectl -n nextcloud logs job/nextcloud-maintenance; exit 1; }
+    k3s kubectl -n nextcloud logs job/nextcloud-maintenance
+  args:
+    executable: /bin/bash
+  environment:
+    JOB: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/roles/next_k3s_deploy/templates/nextcloud-maintenance-job.yml.j2') }}"
+  vars:
+    nc_maintenance_args: "app:install external"
+  when:
+    - nextcloud_support_mail | default('') | length > 0
+    - "nc_app_list.stdout is not search('external: ')"
+    - nextcloud_code_readonly | default(false) | bool
+  changed_when: true
+
+- name: Apps | Enable external sites
+  ansible.builtin.command: >
+    k3s kubectl exec deployment/nextcloud
+    --namespace nextcloud
+    --container nextcloud-fpm
+    --
+    runuser -u www-data -- php /var/www/html/occ app:enable external
+  register: enable_external
+  when: nextcloud_support_mail | default('') | length > 0
+  changed_when: "'already enabled' not in enable_external.stdout"
+  failed_when: false
+
+# The app keeps its entries as one JSON object in the app config, exactly as
+# SitesManager::addSite() writes it; "redirect" is forced to true for type
+# "guest" there, so it is set that way here too. The comparison goes through
+# from_json, not over the string: Ansible's to_json and PHP's json_encode
+# differ in spacing, which would otherwise report "changed" on every run.
+- name: Apps | Get current external sites
+  ansible.builtin.command: >
+    k3s kubectl exec deployment/nextcloud
+    --namespace nextcloud
+    --container nextcloud-fpm
+    --
+    runuser -u www-data -- php /var/www/html/occ config:app:get external sites
+  register: nc_external_sites
+  when: nextcloud_support_mail | default('') | length > 0
+  changed_when: false
+  check_mode: false   # read-only query, also runs in --check
+  failed_when: false
+
+- name: Apps | Set the support link on the login page
+  ansible.builtin.command: >
+    k3s kubectl exec deployment/nextcloud
+    --namespace nextcloud
+    --container nextcloud-fpm
+    --
+    runuser -u www-data -- php /var/www/html/occ config:app:set external sites
+    --value={{ nc_support_sites | to_json }}
+  vars:
+    nc_support_sites:
+      "1":
+        id: 1
+        name: "Hilfe: {{ nextcloud_support_mail }}"
+        url: "mailto:{{ nextcloud_support_mail }}"
+        lang: ""
+        type: guest
+        device: ""
+        icon: external.svg
+        groups: []
+        redirect: true
+  when:
+    - nextcloud_support_mail | default('') | length > 0
+    - (nc_external_sites.stdout | default('') | trim | length == 0)
+      or (nc_external_sites.stdout | from_json) != nc_support_sites
+  changed_when: true
+
+# max_site is the highest id the app has handed out; addSite() keeps it in step
+# with "sites". Without it the next entry added in the web UI would reuse id 1
+# and overwrite the support link.
+- name: Apps | Set the external sites id counter
+  ansible.builtin.command: >
+    k3s kubectl exec deployment/nextcloud
+    --namespace nextcloud
+    --container nextcloud-fpm
+    --
+    runuser -u www-data -- php /var/www/html/occ config:app:set external max_site --value=1
+  register: nc_external_max_site
+  when: nextcloud_support_mail | default('') | length > 0
+  changed_when: "'is now set to' in nc_external_max_site.stdout"
+  failed_when: false

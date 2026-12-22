@@ -24,6 +24,12 @@ nextcloud_integrity_minute: "45"
 # Enabled apps without a valid signature of their own; listed here they are
 # not checked (otherwise they report every night). Empty = check every app.
 nextcloud_integrity_skip_apps: []
+
+# Support address shown and linked in the login page footer, next to the legal
+# links (tasks/apps.yml). Empty = no External sites app and no link. The address
+# is public on the login page by design, so it belongs to the instance, not to a
+# person.
+nextcloud_support_mail: ""
 # Root-side comparison of the code with the image (same script, review F5):
 # extra rsync exclude patterns, anchored at the web root, for paths that
 # legitimately differ on a host - e.g. "/apps/files_pdfviewer/" while an app
