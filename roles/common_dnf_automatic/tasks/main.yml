@@ -87,6 +87,45 @@
     state: "{{ 'restarted' if dnf_automatic_timer_dropin is changed else 'started' }}"
     daemon_reload: true
 
+# dnf-makecache (packaged timer, about hourly) only refreshes the repo
+# metadata. A single bad download - on 2026-12-25 an EPEL mirror served a
+# repomd.xml whose checksum did not match - left the unit "failed" until the
+# next good run 1.5 h later, and the Monit check failed_units (common_monit)
+# alerted for it. The drop-in retries a failed run twice, 15 minutes apart;
+# only a third failure in a row (start limit: 3 starts within 1 h) leaves the
+# unit "failed" and reaches Monit, about 45 minutes after the first failure.
+# While a retry is pending the unit is "activating (auto-restart)", not
+# "failed". Restart= on a oneshot unit needs systemd >= 244 (EL9 has 252).
+- name: dnf-automatic | Create the makecache service drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/dnf-makecache.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: dnf-automatic | Retry a failed metadata refresh before it counts as failed
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/dnf-makecache.service.d/retry.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (common_dnf_automatic) - retry before Monit sees a failed unit
+      [Unit]
+      StartLimitIntervalSec=1h
+      StartLimitBurst=3
+
+      [Service]
+      Restart=on-failure
+      RestartSec=15min
+  register: dnf_makecache_dropin
+
+- name: dnf-automatic | Reload systemd after the makecache drop-in changed
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: dnf_makecache_dropin is changed
+
 
 # "needs-restarting -r" exits 1 when a reboot is required (new kernel,
 # glibc, systemd ...), 0 otherwise. The ">-" folded block turns the
